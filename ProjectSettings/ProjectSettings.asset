@@ -541,7 +541,7 @@ PlayerSettings:
   enableInternalProfiler: 0
   logObjCUncaughtExceptions: 1
   enableCrashReportAPI: 0
-  cameraUsageDescription: The camera is used to place a guitar in your room or on a person.
+  cameraUsageDescription: "\u041A\u0430\u043C\u0435\u0440\u0430 \u043F\u043E\u043A\u0430\u0437\u044B\u0432\u0430\u0435\u0442 \u0433\u0438\u0442\u0430\u0440\u0443 \u043D\u0430 \u0447\u0435\u043B\u043E\u0432\u0435\u043A\u0435 \u0438\u043B\u0438 \u043D\u0430 \u0441\u0442\u043E\u043B\u0435 \u0438 \u0441\u043B\u0435\u0434\u0438\u0442 \u0437\u0430 \u0440\u0443\u043A\u0430\u043C\u0438, \u043A\u043E\u0442\u043E\u0440\u044B\u043C\u0438 \u0442\u044B \u0438\u0433\u0440\u0430\u0435\u0448\u044C."
   locationUsageDescription: 
   microphoneUsageDescription: 
   bluetoothUsageDescription: 
