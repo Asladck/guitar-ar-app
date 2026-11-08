@@ -86,7 +86,7 @@ goes. The card under the top row picks how strikes become music:
 - **Лёгкий (авто)**, the default: one swing starts the pattern, which then plays by itself at the
   tempo set in the settings; change chords with the left hand as it plays. Stop with ■, a fist held
   for a moment, or by taking the hand away.
-- **С помощью**: you strum yourself; only the pattern's strokes sound, nudged onto the beat.
+- **С помощью**: you strum yourself, at your own pace, through the pattern's strokes in order: a swing the right way plays the next one at once; a wrong-way swing, or the hand coming back over a rest, is ignored. Touching the strings on the screen plays nothing in this mode.
 - **Свободный**: every swing is one stroke, at once.
 
 The settings (top right) hold the tempo, the pattern (Простой, Поп, Шестёрка, Восьмёрка), the
