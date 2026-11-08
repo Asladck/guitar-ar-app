@@ -227,7 +227,7 @@ namespace GuitarAR
                     DrawPatternSlots(cells, keepsTime ? slot : -1, pt, m_Music.NextAssistedSlot);
                     bool recent = Time.unscaledTime - m_Music.LastStrikeTime < 1.2f;
                     string rejection = m_Music.LastAssistRejection;
-                    string last = !recent ? "бей по рисунку" : rejection ?? (m_Music.LastAssistSnapped ? "в долю" : "сразу");
+                    string last = !recent ? "бей по рисунку" : rejection ?? "✓ по рисунку";
                     GuitarUI.Label(new Rect(cells.xMax + 6f * pt, row.y, statusWidth, row.height), last, 12f,
                         recent && rejection != null ? GuitarUI.Bad : GuitarUI.TextDim, recent, TextAnchor.MiddleLeft);
                     break;

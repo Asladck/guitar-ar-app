@@ -35,7 +35,6 @@ namespace GuitarAR
         // For the screen: what happened last, and when.
         public string LastChange { get; private set; }
         public float LastChangeTime { get; private set; } = float.NegativeInfinity;
-        public bool LastAssistSnapped { get; private set; }
         /// <summary>Assisted: why the last swing played nothing (null if it played).</summary>
         public string LastAssistRejection { get; private set; }
         public float LastStrikeTime { get; private set; } = float.NegativeInfinity;
@@ -165,7 +164,6 @@ namespace GuitarAR
             LastAssistRejection = Mode == PlayMode.Assisted ? m_Engine.LastRejection : null;
             if (played)
             {
-                LastAssistSnapped = sound.Time > now;
                 PlayStroke(sound.Kind, 0.6f + 0.4f * sound.Strength, sound.Time);
                 m_LastTiming = $"удар {strike.Direction}: кадр был {frameAge * 1000:0} мс назад, звук запланирован через {(sound.Time - now) * 1000:0} мс после обработки"
                     + " (это не полная задержка от движения до звука: её надо мерить отдельно)";

@@ -64,6 +64,7 @@ namespace GuitarAR
         int m_PluckCount;
         string m_LastError;
         static GuitarStrummer s_Instance;
+        GuitarMusic m_Music;
 
         readonly Dictionary<int, Vector2> m_LastPositions = new Dictionary<int, Vector2>();
         readonly HashSet<int> m_IgnoredTouches = new HashSet<int>();
@@ -249,17 +250,31 @@ namespace GuitarAR
                 else
                     m_IgnoredTouches.Remove(id);
 
-                if (!m_IgnoredTouches.Contains(id))
+                if (!m_IgnoredTouches.Contains(id) && !OnlyThePattern())
                     Tap(position, cam);
                 return;
             }
 
             var previous = m_LastPositions[id];
             m_LastPositions[id] = position;
-            if (m_IgnoredTouches.Contains(id) || previous == position)
+            if (m_IgnoredTouches.Contains(id) || previous == position || OnlyThePattern())
                 return;
 
             Swipe(previous, position, cam);
+        }
+
+        /// <summary>
+        /// «С помощью» plays only the pattern's strokes, struck with the hand, so touching the
+        /// strings on the screen plays nothing there.
+        /// </summary>
+        bool OnlyThePattern()
+        {
+            if (m_Music == null)
+                m_Music = GetComponent<GuitarMusic>();
+            if (m_Music == null || m_Music.Mode != PlayMode.Assisted)
+                return false;
+            s_LastTapInfo = "«С помощью»: только рукой";
+            return true;
         }
 
         void Tap(Vector2 position, Camera cam)

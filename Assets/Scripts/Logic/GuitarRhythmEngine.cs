@@ -9,9 +9,9 @@ namespace GuitarAR
         /// <summary>Automatic strumming: a swing starts a ready pattern that keeps its own tempo.</summary>
         Easy,
         /// <summary>
-        /// Your own strumming, guided by the pattern: a swing plays only if the pattern has a
-        /// stroke that way on the slot nearest to it (the hand coming back between strokes plays
-        /// nothing), as that stroke (a muted one too), nudged at most 40 ms onto the slot.
+        /// Your own strumming, guided by the pattern, at your own pace: a swing plays the
+        /// pattern's next stroke (a muted one too) at once when it goes that way; a wrong-way
+        /// swing, or the hand coming back over a rest, plays nothing.
         /// </summary>
         Assisted,
         /// <summary>Your own strumming, played at once, as it is.</summary>
@@ -109,9 +109,9 @@ namespace GuitarAR
 
         public float Lookahead = 0.1f;      // Seconds ahead sounds are handed out...
         public float MaxLookahead = 0.3f;   // ...or 1.5 frames, up to this, when frames come slowly.
-        public float MaxAssistWait = 0.04f; // The most Assisted holds a strike back to land on the grid.
         public float StartLead = 0.02f;     // Easy's first stroke comes this soon after the swing that starts it.
         public float AssistRestart = 2f;    // Assisted: after this long without a stroke, the next one starts the bar over.
+        public float AssistEarly = 1f;      // Assisted: a swing this many slots (at the player's pace) before the next stroke's is a return swing.
 
         float m_Bpm = 90f;
         PlayMode m_Mode = PlayMode.Easy;
@@ -122,6 +122,8 @@ namespace GuitarAR
         double m_LastUpdate = double.NaN;
         double m_LastAssistTime = double.NegativeInfinity;
         long m_LastAssistSlot = long.MinValue;
+        int m_AssistNext;                   // Assisted: the pattern's stroke (index in Hits) to play next.
+        double m_AssistSlotSeconds;         // Assisted: the player's own pace, seconds per slot.
 
         public bool Metronome;
 
@@ -220,82 +222,103 @@ namespace GuitarAR
         static bool Matches(StrumKind kind, StrikeDirection direction) => (kind == StrumKind.Up) == (direction == StrikeDirection.Up);
 
         /// <summary>
-        /// Assisted: the stroke the pattern has on the slot nearest to now, if it goes the way of
-        /// the swing and that slot wasn't played yet. After a pause the bar starts over with the
-        /// swing, which then must go the way of the pattern's first stroke.
+        /// Assisted: the player goes through the pattern's strokes in order, at their own pace.
+        /// A swing plays the next stroke when it goes the same way; any other swing is ignored:
+        /// the wrong way, or the return swing over a rest (a swing the same way that comes much
+        /// too soon for the next stroke, at the pace the player has kept so far). A swing that
+        /// goes the way of the stroke after the next, and comes late enough for it, plays that one
+        /// (the player left one out). After a pause the bar starts over with the pattern's first
+        /// stroke. A stroke that plays, plays at once.
         /// </summary>
         bool AssistedStrike(StrikeDirection direction, float strength, double now, out ScheduledSound sound)
         {
             sound = new ScheduledSound();
-            PatternHit hit;
+            var hits = m_Pattern.Hits;
+            int index;
             long slotIndex;
-            double slotTime;
-            if (!m_ClockRunning || now - m_LastAssistTime > AssistRestart)
+            if (!AssistRunning(now))
             {
-                hit = m_Pattern.Hits[0];
-                if (!Matches(hit.Kind, direction))
+                index = 0;
+                if (!Matches(hits[0].Kind, direction))
                 {
-                    LastRejection = hit.Kind == StrumKind.Up ? "начни с ↑" : "начни с ↓";
+                    LastRejection = hits[0].Kind == StrumKind.Up ? "начни с ↑" : "начни с ↓";
                     return false;
                 }
-                // The bar starts with this swing.
+                // The bar starts with this swing; the metronome on screen starts from it too.
+                slotIndex = hits[0].Position;
                 m_ClockRunning = true;
-                m_NextSlot = slotIndex = hit.Position;
-                m_NextTime = slotTime = now;
+                m_NextSlot = slotIndex;
+                m_NextTime = now;
+                m_AssistSlotSeconds = SlotSeconds;
             }
             else
             {
-                double slot = SlotSeconds;
-                double position = m_NextSlot - (m_NextTime - now) / slot;
-                slotIndex = (long)Math.Round(position);
-                slotTime = m_NextTime - (m_NextSlot - slotIndex) * slot;
-                if (slotIndex <= m_LastAssistSlot)
+                double elapsed = now - m_LastAssistTime;
+                index = m_AssistNext;
+                long gap = SlotsTo(index);
+                if (!Matches(hits[index].Kind, direction))
                 {
-                    LastRejection = "эта доля уже сыграна";
-                    return false;
-                }
-                int inBar = (int)(slotIndex % m_Pattern.Length);
-                hit = default(PatternHit);
-                bool found = false;
-                foreach (var h in m_Pattern.Hits)
-                {
-                    if (h.Position == inBar && Matches(h.Kind, direction))
+                    // Left one out? Then the swing may be the stroke after it.
+                    int after = (index + 1) % hits.Length;
+                    long gapAfter = gap + SlotsBetween(index, after);
+                    if (hits.Length > 1 && Matches(hits[after].Kind, direction) && elapsed >= (gapAfter - 0.5) * m_AssistSlotSeconds)
                     {
-                        hit = h;
-                        found = true;
+                        index = after;
+                        gap = gapAfter;
+                    }
+                    else
+                    {
+                        LastRejection = hits[index].Kind == StrumKind.Up ? "сейчас ↑" : "сейчас ↓";
+                        return false;
                     }
                 }
-                if (!found)
+                else if (elapsed < (gap > 2 ? gap - AssistEarly : 0.4 * gap) * m_AssistSlotSeconds)
                 {
-                    LastRejection = "не по рисунку";
+                    // The same way as the next stroke but far too soon: the hand coming back over
+                    // a rest (or the same swing seen twice).
+                    LastRejection = "рано, тут пауза";
                     return false;
                 }
+                slotIndex = m_LastAssistSlot + gap;
+                // Follow the player's pace, within half to twice the set tempo.
+                double pace = elapsed / gap;
+                double set = SlotSeconds;
+                m_AssistSlotSeconds = Math.Max(0.5 * set, Math.Min(2 * set, 0.7 * m_AssistSlotSeconds + 0.3 * pace));
             }
 
+            var hit = hits[index];
             LastRejection = null;
+            m_AssistNext = (index + 1) % hits.Length;
             m_LastAssistSlot = slotIndex;
             m_LastAssistTime = now;
-            sound.Time = slotTime >= now && slotTime - now <= MaxAssistWait + 1e-9 ? slotTime : now;
+            sound.Time = now;
             sound.Kind = hit.Kind;
             sound.Strength = Math.Max(0f, Math.Min(1f, 0.5f * hit.Strength + 0.5f * strength));
             return true;
         }
 
+        bool AssistRunning(double now) => m_Mode == PlayMode.Assisted && m_ClockRunning && now - m_LastAssistTime <= AssistRestart;
+
+        /// <summary>Assisted: slots from the last stroke played to the pattern's stroke at index.</summary>
+        long SlotsTo(int index) => SlotsBetween((m_AssistNext + m_Pattern.Hits.Length - 1) % m_Pattern.Hits.Length, index);
+
+        /// <summary>Slots from the pattern's stroke a forward to its stroke b (a whole bar when they're the same).</summary>
+        long SlotsBetween(int a, int b)
+        {
+            int length = m_Pattern.Length;
+            int gap = ((m_Pattern.Hits[b].Position - m_Pattern.Hits[a].Position) % length + length) % length;
+            return gap == 0 ? length : gap;
+        }
+
         /// <summary>
-        /// Assisted: the pattern's next stroke after the last one played (its slot in the bar), or
-        /// -1 while the bar hasn't started.
+        /// Assisted: the pattern's next stroke to play (its slot in the bar); the first one while
+        /// the bar hasn't started.
         /// </summary>
         public int NextAssistedSlot(double now)
         {
-            if (m_Mode != PlayMode.Assisted || !m_ClockRunning || now - m_LastAssistTime > AssistRestart)
+            if (!AssistRunning(now))
                 return m_Pattern.Hits[0].Position;
-            int last = (int)(m_LastAssistSlot % m_Pattern.Length);
-            foreach (var h in m_Pattern.Hits)
-            {
-                if (h.Position > last)
-                    return h.Position;
-            }
-            return m_Pattern.Hits[0].Position;
+            return m_Pattern.Hits[m_AssistNext].Position;
         }
 
         /// <summary>

@@ -37,7 +37,7 @@ static class LogicTests
             Test("Easy: провал кадров не сдвигает сетку и не играет в прошлом", EasySkipsPastSlots),
             Test("Easy: остановка прекращает выдачу нот", EasyStopCancels),
             Test("Easy: новый рисунок начинается со своей первой доли", EasyPatternSwitch),
-            Test("Assisted: ожидание не больше 40 мс и никогда в прошлом", AssistedSnapping),
+            Test("Assisted: в своём темпе, удар звучит сразу", AssistedOwnPace),
             Test("Assisted: звучат только удары рисунка", AssistedFollowsPattern),
             Test("Free: удар сразу", FreePlaysNow),
             Test("Паттерны: поп = ↓ _ ↓ ↑ _ ↑ ↓ ↑, восьмёрка по видео", PopPatternData),
@@ -330,29 +330,63 @@ static class LogicTests
         Check(onGrid, "дальше удары на сетке восьмых, по рисунку");
     }
 
-    static void AssistedSnapping()
+    /// <summary>Assisted, swinging down and up on every slot from t0, `slot` seconds apart: what sounds.</summary>
+    static string AssistedSwings(GuitarRhythmEngine e, double t0, double slot, int count)
+    {
+        var played = new System.Text.StringBuilder();
+        for (int k = 0; k < count; k++)
+        {
+            double now = t0 + k * slot;
+            if (k > 0)
+                RunEngine(e, now - slot, now, () => 1 / 60.0);
+            var dir = k % 2 == 0 ? StrikeDirection.Down : StrikeDirection.Up;
+            bool ok = e.OnStrike(dir, 1, now, out var s);
+            ok &= !ok || s.Time == now;
+            played.Append(ok ? (s.Kind == StrumKind.Up ? "U" : s.Kind == StrumKind.Mute ? "X" : "D") : "_");
+        }
+        return played.ToString();
+    }
+
+    static void AssistedOwnPace()
     {
         var engine = new GuitarRhythmEngine { Mode = PlayMode.Assisted, Bpm = 120, Metronome = true, Pattern = StrumPattern.All[0] };
         var clicks = RunEngine(engine, 0, 1, () => 1 / 60.0);
         Check(clicks.Count > 0 && clicks.TrueForAll(s => s.IsClick), "метроном щёлкает");
-        // Простой: downs on the beats (0.5 s at 120). The first down starts the bar at 2.0.
-        Check(engine.OnStrike(StrikeDirection.Down, 1, 2.0, out var first) && first.Time == 2.0, "первый взмах вниз начинает такт сразу");
-        RunEngine(engine, 2.0, 2.5 - 0.02, () => 1 / 60.0);
-        foreach (double offset in new[] { 0.0, 0.01, 0.03, 0.039, 0.045, 0.1 })
+        Check(engine.OnStrike(StrikeDirection.Down, 1, 2.0, out var first) && first.Time == 2.0, "первый взмах вниз звучит сразу");
+        // Поп at 120 is 0.25 s an eighth; the player keeps their own pace, slower or faster.
+        foreach (double slot in new[] { 0.25, 0.4, 0.5, 0.18 })
         {
-            // A down strike `offset` before the second beat (2.5 s).
-            var e = new GuitarRhythmEngine { Mode = PlayMode.Assisted, Bpm = 120, Pattern = StrumPattern.All[0] };
-            e.OnStrike(StrikeDirection.Down, 1, 2.0, out _);
-            double now = 2.5 - offset;
-            RunEngine(e, 2.0, now, () => 1 / 60.0);
-            Check(e.OnStrike(StrikeDirection.Down, 1, now, out var sound), $"за {offset * 1000:0} мс до доли: играет");
-            double wait = sound.Time - now;
-            Check(wait >= 0, $"за {offset * 1000:0} мс до доли: не в прошлом");
-            Check(wait <= e.MaxAssistWait + 1e-6, $"за {offset * 1000:0} мс до доли: ждёт {wait * 1000:0} мс");
-            bool snapped = offset <= e.MaxAssistWait + 1e-9;
-            Check(snapped ? Math.Abs(sound.Time - 2.5) < 1e-6 : wait == 0, $"за {offset * 1000:0} мс до доли: {(snapped ? "на долю" : "сразу")}");
+            var e = new GuitarRhythmEngine { Mode = PlayMode.Assisted, Bpm = 120, Pattern = StrumPattern.All[1] };
+            string played = AssistedSwings(e, 1.0, slot, 32);
+            Check(played == "D_DU_UDUD_DU_UDUD_DU_UDUD_DU_UDU", $"поп, {slot * 1000:0} мс на восьмую: {played}");
         }
-        Check(true, "");
+        // A pace that drifts: from 0.3 s to 0.45 s an eighth over four bars.
+        var d = new GuitarRhythmEngine { Mode = PlayMode.Assisted, Bpm = 90, Pattern = StrumPattern.All[1] };
+        var drift = new System.Text.StringBuilder();
+        double t = 1.0;
+        for (int k = 0; k < 32; k++)
+        {
+            var dir = k % 2 == 0 ? StrikeDirection.Down : StrikeDirection.Up;
+            drift.Append(d.OnStrike(dir, 1, t, out var s) ? (s.Kind == StrumKind.Up ? "U" : "D") : "_");
+            t += 0.3 + 0.15 * k / 31.0;
+        }
+        Check(drift.ToString() == "D_DU_UDUD_DU_UDUD_DU_UDUD_DU_UDU", "темп плывёт: " + drift);
+        // Uneven swings: each up to a fifth of an eighth early or late.
+        var rng = new Random(7);
+        foreach (int p in new[] { 1, 3 })
+        {
+            var u = new GuitarRhythmEngine { Mode = PlayMode.Assisted, Bpm = 90, Pattern = StrumPattern.All[p] };
+            var uneven = new System.Text.StringBuilder();
+            double slot = 0.36;
+            for (int k = 0; k < 32; k++)
+            {
+                double now = 1.0 + k * slot + (rng.NextDouble() - 0.5) * 0.4 * slot;
+                var dir = k % 2 == 0 ? StrikeDirection.Down : StrikeDirection.Up;
+                uneven.Append(u.OnStrike(dir, 1, now, out var s) ? (s.Kind == StrumKind.Up ? "U" : "D") : "_");
+            }
+            string want = p == 1 ? "D_DU_UDUD_DU_UDUD_DU_UDUD_DU_UDU" : "D___D__U_UD_D_DUD___D__U_UD_D_DU";
+            Check(uneven.ToString() == want, $"{StrumPattern.All[p].Name}, неровно: {uneven}");
+        }
     }
 
     static void AssistedFollowsPattern()
@@ -361,37 +395,36 @@ static class LogicTests
         var e = new GuitarRhythmEngine { Mode = PlayMode.Assisted, Bpm = 120, Pattern = StrumPattern.All[1] };
         Check(!e.OnStrike(StrikeDirection.Up, 1, 1.0, out _) && e.LastRejection == "начни с ↓", "начинать надо с ↓");
         Check(e.OnStrike(StrikeDirection.Down, 1, 1.0, out _), "↓ на 1");
-        // Down-up all the time, on every eighth: only the pattern's strokes sound.
-        var played = new System.Text.StringBuilder("D");
-        for (int k = 1; k < 16; k++)
-        {
-            double now = 1.0 + k * 0.25;
-            RunEngine(e, now - 0.25, now, () => 1 / 60.0);
-            var dir = k % 2 == 0 ? StrikeDirection.Down : StrikeDirection.Up;
-            played.Append(e.OnStrike(dir, 1, now, out var s) ? (s.Kind == StrumKind.Up ? "U" : "D") : "_");
-        }
-        Check(played.ToString() == "D_DU_UDUD_DU_UDU", "звучит только рисунок: " + played);
-        // The wrong way on a stroke's slot plays nothing either.
-        var w = new GuitarRhythmEngine { Mode = PlayMode.Assisted, Bpm = 120, Pattern = StrumPattern.All[1] };
-        w.OnStrike(StrikeDirection.Down, 1, 1.0, out _);
-        RunEngine(w, 1.0, 1.75, () => 1 / 60.0);
-        Check(!w.OnStrike(StrikeDirection.Down, 1, 1.75, out _) && w.LastRejection == "не по рисунку", "↓ там, где в рисунке ↑, не звучит");
-        // A rest between strokes: a swing near the 200 ms rest slot is ignored too.
+        Check(e.NextAssistedSlot(1.1) == 2, "дальше подсвечен ↓ на 2");
+        // The wrong way is ignored, however long the player takes.
+        Check(!e.OnStrike(StrikeDirection.Up, 1, 1.25, out _) && e.LastRejection == "сейчас ↓", "↑ вместо ↓ не звучит");
+        Check(e.OnStrike(StrikeDirection.Down, 1, 1.5, out var s2) && s2.Kind == StrumKind.Down, "потом ↓ звучит");
+        Check(e.OnStrike(StrikeDirection.Up, 1, 1.75, out var s3) && s3.Kind == StrumKind.Up, "и ↑ звучит");
+        // Down-up all the time over Восьмёрка: only its strokes sound, the swings over rests don't.
+        var v = new GuitarRhythmEngine { Mode = PlayMode.Assisted, Bpm = 90, Pattern = StrumPattern.All[3] };
+        string eight = AssistedSwings(v, 1.0, 60.0 / 90 / 2, 32);
+        Check(eight == "D___D__U_UD_D_DUD___D__U_UD_D_DU", "восьмёрка: " + eight);
+        // A stroke left out: the swing the way of the one after it, when it's due, plays that.
+        var l = new GuitarRhythmEngine { Mode = PlayMode.Assisted, Bpm = 120, Pattern = StrumPattern.All[1] };
+        l.OnStrike(StrikeDirection.Down, 1, 1.0, out _);
+        Check(l.OnStrike(StrikeDirection.Up, 1, 1.75, out var skip) && skip.Kind == StrumKind.Up && l.NextAssistedSlot(1.8) == 5, "пропустил ↓ на 2: ↑ на 2и всё равно звучит");
+        // Простой: the return swing between beats is ignored.
         var r = new GuitarRhythmEngine { Mode = PlayMode.Assisted, Bpm = 120, Pattern = StrumPattern.All[0] };
         r.OnStrike(StrikeDirection.Down, 1, 1.0, out _);
-        RunEngine(r, 1.0, 1.3, () => 1 / 60.0);
-        Check(!r.OnStrike(StrikeDirection.Down, 1, 1.3, out _), "Простой: взмах между четвертями не звучит");
-        // A second swing on a slot already played does nothing.
-        var f = new GuitarRhythmEngine { Mode = PlayMode.Assisted, Bpm = 120, Pattern = StrumPattern.All[1] };
+        Check(!r.OnStrike(StrikeDirection.Up, 1, 1.25, out _), "Простой: взмах вверх между четвертями не звучит");
+        // The same swing seen twice plays once.
+        var f = new GuitarRhythmEngine { Mode = PlayMode.Assisted, Bpm = 120, Pattern = StrumPattern.All[0] };
         f.OnStrike(StrikeDirection.Down, 1, 1.0, out _);
-        Check(!f.OnStrike(StrikeDirection.Down, 1, 1.05, out _), "дубль на той же доле не звучит");
+        Check(!f.OnStrike(StrikeDirection.Down, 1, 1.1, out _), "дубль сразу после удара не звучит");
         // Шестёрка: the down on slot 2 is a muted stroke.
         var g = new GuitarRhythmEngine { Mode = PlayMode.Assisted, Bpm = 120, Pattern = StrumPattern.All[2] };
-        g.OnStrike(StrikeDirection.Down, 1, 1.0, out _);
-        RunEngine(g, 1.0, 1.5, () => 1 / 60.0);
-        Check(g.OnStrike(StrikeDirection.Down, 1, 1.5, out var mute) && mute.Kind == StrumKind.Mute, "взмах вниз на ✕ звучит глушением");
+        string six = AssistedSwings(g, 1.0, 0.25, 8);
+        Check(six == "D_XU_UXU", "шестёрка с глушением: " + six);
         // After a pause the bar starts over.
-        Check(g.OnStrike(StrikeDirection.Down, 1, 9.0, out var again) && again.Time == 9.0, "после паузы такт заново");
+        Check(g.OnStrike(StrikeDirection.Down, 1, 9.0, out var again) && again.Time == 9.0 && again.Kind == StrumKind.Down, "после паузы такт заново");
+        // A new pattern starts from its first stroke.
+        g.Pattern = StrumPattern.All[1];
+        Check(!g.OnStrike(StrikeDirection.Up, 1, 9.2, out _) && g.LastRejection == "начни с ↓", "новый рисунок с начала");
     }
 
     static void FreePlaysNow()
