@@ -101,7 +101,7 @@ namespace GuitarAR.Editor
 
             // iOS (ARKit).
             PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.iOS, "com.asladck.guitarar");
-            PlayerSettings.iOS.cameraUsageDescription = "The camera is used to place a guitar in your room or on a person.";
+            PlayerSettings.iOS.cameraUsageDescription = "Камера показывает гитару на человеке или на столе и следит за руками, которыми ты играешь.";
             PlayerSettings.iOS.targetOSVersionString = "15.0";
         }
 
