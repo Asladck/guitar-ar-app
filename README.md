@@ -1,8 +1,9 @@
 # Guitar AR
 
-A mobile augmented-reality app (Android + iOS) that hangs a guitar on a person in front of the camera,
-or puts it on a real surface around you.
-Built with Unity 6 LTS, Universal Render Pipeline and AR Foundation (ARCore on Android, ARKit on iOS).
+A mobile augmented-reality app that hangs a guitar on a person in front of the camera, or puts it
+on a real surface around you, and lets you play it by strumming in the air in front of the camera.
+Built with Unity 6 (6000.6), Universal Render Pipeline and AR Foundation (ARKit on iOS; the project
+also has ARCore for Android, but body tracking and hand tracking are iOS only).
 
 ## What's here
 
@@ -17,7 +18,12 @@ Built with Unity 6 LTS, Universal Render Pipeline and AR Foundation (ARCore on A
 | `Assets/Scripts/GuitarSelfieAttacher.cs` | Front camera: hangs the guitar on you, estimated from your face |
 | `Assets/Scripts/GuitarStrings.cs` | A guitar's playable strings: screen position, two voices per string, wobble when plucked |
 | `Assets/Scripts/GuitarVoiceFade.cs` | Fades a string's ringing note out when the string is played again, instead of a click |
-| `Assets/Scripts/GuitarStrummer.cs` | Swipe across the strings to strum, tap to pluck, chord buttons |
+| `Assets/Scripts/GuitarStrummer.cs` | The chords and how a stroke is played on the strings; also touch: swipe to strum, tap to pluck |
+| `Assets/Scripts/GuitarHandPlayer.cs` | Hands in front of the camera become strikes and chords (`Plugins/iOS/GuitarHandTracking.mm`: Apple Vision) |
+| `Assets/Scripts/GuitarMusic.cs` | Turns strikes into music on the audio clock: Easy, Assisted and Free modes, metronome |
+| `Assets/Scripts/GuitarChordReader.cs` | The chord hand picks the chord: finger gestures, or fingers on the neck |
+| `Assets/Scripts/Logic/` | Plain C# logic, checked without Unity by `Tools/logic-tests/run.sh`: strike detector, rhythm engine and patterns, gestures, hand roles, calibration |
+| `Assets/Scripts/GuitarDiagnosticsRecorder.cs` | For developers: records hand joints and events to a CSV file (Settings → Диагностика) |
 | `Assets/Scripts/GuitarSamples.cs` | Plays recordings of a real guitar, one per string and fret, from `Assets/Resources/GuitarSamples` |
 | `Assets/Scripts/GuitarSynth.cs` | Synthesizes plucked-string notes (Karplus-Strong) for notes without a recording |
 | `Tools/make-guitar-samples.py` | Downloads the guitar recordings and cuts them into the notes in `Assets/Resources/GuitarSamples` |
@@ -33,7 +39,7 @@ files and `Library/` the first time it opens.
 
 ## First-time setup
 
-1. Install **Unity Hub** and **Unity 6000.0 LTS** (6000.0.58f2 or newer) with the
+1. Install **Unity Hub** and the editor in `ProjectSettings/ProjectVersion.txt` (6000.6.7f1) with the
    **Android Build Support** (incl. OpenJDK + SDK/NDK) and/or **iOS Build Support** modules.
 2. In Unity Hub: **Add → Add project from disk** and pick this folder. If Hub asks about the
    editor version, pick your installed 6000.0.x.
@@ -70,25 +76,31 @@ floor or table until the translucent plane appears, then tap it.
 
 ARKit can't track bodies, track faces and detect planes in the same session, so only one mode runs at a time.
 
-**Playing with your hand:** raise your right index finger and move it across the strings in
-front of the camera. A quick sweep strums (down from the low E, or a lighter up strum), a slow pass
-plucks one string; with the finger down nothing plays. Your **left hand picks the chord** (button *Аккорд*): on the neck, put your fingertips where the
-chord's fingering goes (cyan dots show where); with gestures, hold up fingers (1 = Em, 2 = Am,
-3 = C, 4 = G, index + little = D, little = E); or use the chord buttons. **Strum help** (on by
-default) makes any quick pass through a wide zone around the strings a full strum, so grazing a
-string on the way doesn't make stray notes. The settings button (top right) holds strum help, how
-the chord is picked and the diagnostics; the card under it picks the strumming pattern and shows
-the next strike and the beat. With a pattern, strike the way its next group starts (a muted stroke
-is a down stroke) and that group plays in time; the hand's way back between strikes plays nothing.
+**Playing:** raise your hands in front of the camera next to the guitar. The **right hand strums**
+(the left one for left-handed players, Settings → Левша): swing the palm across the strings, down or
+up. The **left hand picks the chord** with fingers held up: 1 = Am, 2 = C, 3 = G, 4 = F (the thumb
+doesn't count; hold it for a moment). Em, D and E, and every chord in *Кнопки* mode, are on the
+buttons at the bottom; in *Гриф* mode you put your fingertips on the neck where the chord's fingering
+goes. The card under the top row picks how strikes become music:
 
-**Playing:** once the guitar is on screen, swipe across its strings to strum, or tap a string to
-pluck it. Pick a chord (Em, Am, C, G, D, E) with the buttons above the mode buttons. When the
-guitar is far away and its strings are too close together to aim at, a tap strums all six. The
-notes are recordings of a real classical guitar, one for each string and fret, played gently and
+- **Лёгкий (авто)**, the default: one swing starts the pattern, which then plays by itself at the
+  tempo set in the settings; change chords with the left hand as it plays. Stop with ■, a fist held
+  for a moment, or by taking the hand away.
+- **С помощью**: you strum yourself; only the pattern's strokes sound, nudged onto the beat.
+- **Свободный**: every swing is one stroke, at once.
+
+The settings (top right) hold the tempo, the pattern (Простой, Поп, Шестёрка, Восьмёрка), the
+metronome, what strikes (palm or index fingertip), how the chord is picked, left-handed mode,
+swapping the hands, a short calibration of the swing, and the diagnostics. You can also swipe across
+the strings on screen to strum, or tap one to pluck it.
+
+The notes are recordings of a real classical guitar, one for each string and fret, played gently and
 hard, each starting right at the pluck and made equally loud; `python3 Tools/make-guitar-samples.py`
-makes them again. A guitar model you import
-is playable if its strings are children named `String1` (low E) to `String6` and it has a
-`GuitarStrings` component.
+makes them again. A guitar model you import is playable if its strings are children named `String1`
+(low E) to `String6` and it has a `GuitarStrings` component.
+
+**Diagnostics recordings** (Settings → Диагностика → Запись жестов в файл) are saved in the app's
+Documents/GuitarDiagnostics, which the Files app shows under *On My iPhone → Guitar AR*.
 
 ## Credits
 
@@ -102,4 +114,3 @@ projects, without restrictions".
 - Replace the procedural guitar with a real 3D model (assign it to *Guitar Prefab* on
   `XR Origin → GuitarPlacer`).
 - Pinch to scale / twist to rotate.
-- Fret notes with a finger on the neck instead of chord buttons.
