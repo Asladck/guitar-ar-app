@@ -36,6 +36,7 @@ static class LogicTests
             Test("Easy: ровный темп при любом FPS, повторные взмахи не добавляют ударов", EasyKeepsTempo),
             Test("Easy: провал кадров не сдвигает сетку и не играет в прошлом", EasySkipsPastSlots),
             Test("Easy: остановка прекращает выдачу нот", EasyStopCancels),
+            Test("Easy: новый рисунок начинается со своей первой доли", EasyPatternSwitch),
             Test("Assisted: ожидание не больше 40 мс и никогда в прошлом", AssistedSnapping),
             Test("Assisted: звучат только удары рисунка", AssistedFollowsPattern),
             Test("Free: удар сразу", FreePlaysNow),
@@ -299,6 +300,34 @@ static class LogicTests
         // A new deliberate swing starts it again.
         engine.OnStrike(StrikeDirection.Down, 1, 5, out _);
         Check(engine.IsPlaying, "новый взмах запускает снова");
+    }
+
+    static void EasyPatternSwitch()
+    {
+        // Поп playing; switched to Восьмёрка (triplets, 12 slots) in the middle of a bar.
+        var engine = new GuitarRhythmEngine { Mode = PlayMode.Easy, Bpm = 90, Pattern = StrumPattern.All[1] };
+        engine.Start(0);
+        var sounds = RunEngine(engine, 0, 2.3, () => 1 / 60.0);
+        double lastOld = sounds[sounds.Count - 1].Time;
+        engine.Pattern = StrumPattern.All[3];
+        int before = sounds.Count;
+        RunEngine(engine, 2.3, 6, () => 1 / 60.0, sounds);
+        // The first new stroke is the Восьмёрка's first (slot 0, down, strength 1), right after the old ones.
+        Check(sounds.Count > before && sounds[before].Kind == StrumKind.Down && sounds[before].Strength == 1f,
+            "первый удар нового рисунка: его начало");
+        Check(sounds.Count > before && sounds[before].Time > lastOld && sounds[before].Time - lastOld < 0.34 + 1e-6,
+            "начинается со следующей доли, без паузы");
+        // From there on, the strokes are on the triplet grid from that start.
+        double start = sounds[before].Time, slot = 60.0 / 90 / 3;
+        bool onGrid = true;
+        for (int i = before; i < sounds.Count; i++)
+        {
+            double slots = (sounds[i].Time - start) / slot;
+            onGrid &= Math.Abs(slots - Math.Round(slots)) < 1e-6;
+            int inBar = (int)Math.Round(slots) % 12;
+            onGrid &= Array.Exists(engine.Pattern.Hits, h => h.Position == inBar);
+        }
+        Check(onGrid, "дальше удары на сетке триолей, по рисунку");
     }
 
     static void AssistedSnapping()

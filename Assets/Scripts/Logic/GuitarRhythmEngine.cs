@@ -151,6 +151,10 @@ namespace GuitarAR
                     return;
                 m_Pattern = value;
                 m_LastAssistTime = double.NegativeInfinity;  // Assisted starts the new pattern's bar with the next swing.
+                // Easy, while playing: the new pattern starts from its own first slot on the next
+                // slot, instead of somewhere in its bar (its slots can even be triplets now).
+                if (m_ClockRunning)
+                    m_NextSlot = 0;
             }
         }
 
