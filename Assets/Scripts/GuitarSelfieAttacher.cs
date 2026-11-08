@@ -112,17 +112,21 @@ namespace GuitarAR
             if (face == null || cam == null)
                 return false;
 
-            // Use gravity for "up" so nodding or tilting the head doesn't swing the guitar around.
-            up = Vector3.up;
-            var forward = Vector3.ProjectOnPlane(cam.transform.position - face.transform.position, up);
-            if (forward.sqrMagnitude < 1e-6f)
-                return false;
-
-            right = Vector3.Cross(up, forward);
-
             var camTransform = cam.transform;
             float depth = Mathf.Max(0.2f, Vector3.Dot(face.transform.position - camTransform.position, camTransform.forward));
             belly = cam.ViewportToWorldPoint(new Vector3(k_BellyOnScreen.x, k_BellyOnScreen.y, depth));
+
+            // "Up" is up on the screen, not the world's up. With the front camera ARKit tracks
+            // the face, not the world, so the world's axes aren't tied to gravity: with the phone
+            // held upright they lay on their side and the guitar stood on end. The person holds
+            // the phone in front of them, so the screen's up is theirs, and nodding or tilting
+            // the head still doesn't swing the guitar around.
+            up = cam.ViewportToWorldPoint(new Vector3(k_BellyOnScreen.x, k_BellyOnScreen.y + 0.1f, depth)) - belly;
+            var forward = Vector3.ProjectOnPlane(camTransform.position - belly, up);
+            if (up.sqrMagnitude < 1e-8f || forward.sqrMagnitude < 1e-6f)
+                return false;
+
+            right = Vector3.Cross(up, forward);
 
             // Shrink the guitar so its width on screen is a set share of what the camera sees there.
             float halfWidth = Mathf.Atan(Mathf.Tan(cam.fieldOfView * 0.5f * Mathf.Deg2Rad) * cam.aspect);
