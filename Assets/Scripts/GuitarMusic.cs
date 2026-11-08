@@ -197,12 +197,20 @@ namespace GuitarAR
             bool was = m_Engine.IsPlaying;
             m_Engine.Stop();
             GuitarStrings.SilenceAll(k_StopFadeSeconds);
+            GuitarStrummer.ForgetScheduled();
             StopClicks();
             if (was && reason != null)
             {
                 Changed(reason == "кнопка" ? "Стоп" : $"Стоп: {reason}. Взмахни, чтобы начать снова");
                 GuitarDiagnosticsRecorder.Event(0, "easy stop: " + reason);
             }
+        }
+
+        // The audio clock stops in the background; coming back, Easy would carry on by itself.
+        void OnApplicationPause(bool paused)
+        {
+            if (paused && m_Engine.IsPlaying)
+                Stop("приложение свёрнуто");
         }
 
         void Changed(string message)

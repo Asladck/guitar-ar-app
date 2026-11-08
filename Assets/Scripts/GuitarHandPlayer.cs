@@ -284,6 +284,13 @@ namespace GuitarAR
             m_Calibrator = null;
         }
 
+        // iOS may end a backgrounded app without telling it, so write out what's recorded now.
+        void OnApplicationPause(bool paused)
+        {
+            if (paused)
+                GuitarDiagnosticsRecorder.Flush();
+        }
+
         // ---- Tracking ----
 
         void Update()
@@ -291,6 +298,13 @@ namespace GuitarAR
 #if UNITY_IOS && !UNITY_EDITOR
             if (!AnyPlayable())
             {
+                // Without a guitar no samples come, so a calibration would wait forever.
+                if (m_Calibrator != null)
+                {
+                    m_Calibrator = null;
+                    m_CalibrationResult = "Калибровка прервана: гитара пропала";
+                    m_CalibrationResultTime = Time.time;
+                }
                 StrumHandLost("гитары нет");
                 return;
             }

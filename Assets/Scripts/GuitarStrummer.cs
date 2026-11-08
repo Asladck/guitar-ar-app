@@ -356,6 +356,17 @@ namespace GuitarAR
             m_HasPlayed = true;
         }
 
+        /// <summary>
+        /// Forgets when strings were last scheduled, after the music was stopped and its notes
+        /// cancelled: otherwise a stroke started right away (▶ just after ■) could be taken for a
+        /// double of a cancelled note and dropped.
+        /// </summary>
+        public static void ForgetScheduled()
+        {
+            if (s_Instance != null)
+                s_Instance.m_LastScheduled.Clear();
+        }
+
         /// <summary>Plucks one string of the chosen chord.</summary>
         public static void PluckString(GuitarStrings guitar, int stringIndex, float volume)
         {

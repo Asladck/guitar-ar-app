@@ -63,6 +63,19 @@ namespace GuitarAR
             Application.quitting -= Stop;
         }
 
+        /// <summary>Writes out what's buffered, e.g. when the app goes to the background.</summary>
+        public static void Flush()
+        {
+            try
+            {
+                s_Writer?.Flush();
+            }
+            catch (System.Exception)
+            {
+                Stop();
+            }
+        }
+
         public static void Hands(double time, int count, GuitarHandPose[] poses, int[] chirality, int strum, int chord)
         {
             if (s_Writer == null)
