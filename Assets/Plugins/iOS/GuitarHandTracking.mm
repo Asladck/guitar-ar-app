@@ -2,6 +2,10 @@
 #import <Vision/Vision.h>
 #import <UIKit/UIKit.h>
 
+#if !__has_feature(objc_arc)
+#error "GuitarHandTracking.mm needs ARC: without it every frame leaks a camera buffer."
+#endif
+
 // Finds hands in the AR camera image with Apple Vision (ARKit has no hand tracking on iPhone).
 // Unity calls GuitarHands_Process every frame; it starts a detection on the newest camera frame
 // unless one is still running. The camera image is stored sideways (the sensor is landscape), so
@@ -103,9 +107,24 @@ static CGPoint ToImage(CGPoint upright, CGImagePropertyOrientation orientation)
     }
 }
 
+static void ProcessFrame(void* nativeSession, float viewWidth, float viewHeight, int interfaceOrientation);
+
 extern "C" void GuitarHands_Process(void* nativeSession, float viewWidth, float viewHeight, int interfaceOrientation)
 {
+    // Let go of the ARFrame (and its camera buffer) as soon as this returns, not whenever Unity's
+    // run loop next drains: ARKit has only a few camera buffers, and frames held on to starve it.
+    @autoreleasepool
+    {
+        ProcessFrame(nativeSession, viewWidth, viewHeight, interfaceOrientation);
+    }
+}
+
+static void ProcessFrame(void* nativeSession, float viewWidth, float viewHeight, int interfaceOrientation)
+{
     if (nativeSession == NULL)
+        return;
+    // In the background the camera is off and Vision may not use the GPU; don't start new work.
+    if (UIApplication.sharedApplication.applicationState != UIApplicationStateActive)
         return;
 
     GuitarARNativeSession* native = (GuitarARNativeSession*)nativeSession;
@@ -218,4 +237,10 @@ extern "C" int GuitarHands_Get(float* points, int* chirality, int maxHands, doub
 extern "C" double GuitarHands_ShownTime()
 {
     return s_ShownTimestamp;
+}
+
+// How hot the phone is: 0 nominal, 1 fair, 2 serious, 3 critical (NSProcessInfoThermalState).
+extern "C" int GuitarAR_ThermalState()
+{
+    return (int)NSProcessInfo.processInfo.thermalState;
 }

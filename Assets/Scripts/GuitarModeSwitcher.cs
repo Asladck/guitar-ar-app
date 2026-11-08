@@ -48,6 +48,8 @@ namespace GuitarAR
                 go.AddComponent<GuitarSelfieAttacher>();
             if (go.GetComponent<GuitarModeSwitcher>() == null)
                 go.AddComponent<GuitarModeSwitcher>();
+            if (go.GetComponent<GuitarCameraGuard>() == null)
+                go.AddComponent<GuitarCameraGuard>();
         }
 
         void Awake()
@@ -58,13 +60,27 @@ namespace GuitarAR
             m_SelfieAttacher = GetComponent<GuitarSelfieAttacher>();
         }
 
+        bool m_Started;
+
         void Start()
         {
             SetMode(m_StartMode);
+            m_Started = true;
         }
 
-        public void SetMode(GuitarMode mode)
+        /// <summary>
+        /// Switches to a mode. Returns false when it can't now: going between the front and back
+        /// cameras right after the last switch, before ARKit has settled, is refused (see
+        /// <see cref="GuitarCameraGuard"/>).
+        /// </summary>
+        public bool SetMode(GuitarMode mode)
         {
+            if (m_Started && mode == m_Mode)
+                return true;
+            bool switchesCamera = m_Started && (mode == GuitarMode.Selfie) != (m_Mode == GuitarMode.Selfie);
+            if (switchesCamera && !GuitarCameraGuard.TryBeginCameraSwitch())
+                return false;
+
             m_Mode = mode;
             bool surface = mode == GuitarMode.Surface;
 
@@ -92,6 +108,7 @@ namespace GuitarAR
                 m_BodyAttacher.enabled = true;
             if (m_SelfieAttacher != null && mode == GuitarMode.Selfie)
                 m_SelfieAttacher.enabled = true;
+            return true;
         }
 
         /// <summary>What the front camera session is doing while it hasn't come up, for the diagnostics.</summary>

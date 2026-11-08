@@ -66,6 +66,7 @@ namespace GuitarAR
         double m_ShownTime;                     // Camera time of the frame on screen.
         float m_FrameRate;                      // Hand detections per second.
         ARSession m_Session;
+        int m_ProcessFrame;
         ARCameraManager m_CameraManager;
         GuitarMusic m_Music;
 
@@ -309,13 +310,24 @@ namespace GuitarAR
                 return;
             }
 
+            // A phone that's too hot stops hand detection, the heaviest work besides ARKit, so it
+            // can cool down; a hot one runs it on every other frame.
+            if (GuitarCameraGuard.TooHot)
+            {
+                StrumHandLost("телефон перегрелся");
+                return;
+            }
+            m_ProcessFrame++;
+            bool process = !GuitarCameraGuard.Hot || (m_ProcessFrame & 1) == 0;
+
             if (m_Session == null)
                 m_Session = Object.FindAnyObjectByType<ARSession>();
             var subsystem = m_Session != null ? m_Session.subsystem : null;
             if (subsystem == null || subsystem.nativePtr == System.IntPtr.Zero)
                 return;
 
-            GuitarHands_Process(subsystem.nativePtr, Screen.width, Screen.height, InterfaceOrientation());
+            if (process)
+                GuitarHands_Process(subsystem.nativePtr, Screen.width, Screen.height, InterfaceOrientation());
             m_ShownTime = GuitarHands_ShownTime();
 
             int count = GuitarHands_Get(m_Points, m_Chirality, k_MaxHands, out double timestamp);

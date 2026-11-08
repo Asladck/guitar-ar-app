@@ -518,6 +518,9 @@ namespace GuitarAR
         /// </summary>
         string CurrentHint()
         {
+            string camera = GuitarCameraGuard.Hint;
+            if (camera != null)
+                return camera;
             string calibration = m_Hands != null ? m_Hands.CalibrationHint : null;
             if (calibration != null)
                 return calibration;
