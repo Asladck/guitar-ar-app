@@ -241,13 +241,20 @@ namespace GuitarAR
 
         /// <summary>
         /// The pattern, one cell per slot (↓ ↑ ✕, or · for a rest), the slot now lit, and (when
-        /// strumming yourself) the next stroke to play outlined.
+        /// strumming yourself) the next stroke to play outlined. A pattern longer than a bar
+        /// (Восьмёрка) gets one row of cells per bar.
         /// </summary>
         void DrawPatternSlots(Rect area, int now, float pt, int next = -1)
         {
             var pattern = m_Music.CurrentPattern;
-            float gap = 3f * pt;
-            float width = (area.width - gap * (pattern.Length - 1)) / pattern.Length;
+            int perBar = Mathf.Max(1, pattern.SlotsPerBeat * GuitarRhythmEngine.BeatsPerBar);
+            int rows = Mathf.Max(1, (pattern.Length + perBar - 1) / perBar);
+            int perRow = (pattern.Length + rows - 1) / rows;
+            float gap = (rows > 1 ? 2f : 3f) * pt;
+            float inset = (rows > 1 ? 1f : 2f) * pt;
+            float width = (area.width - gap * (perRow - 1)) / perRow;
+            float height = (area.height - 2f * inset - gap * (rows - 1)) / rows;
+            float font = Mathf.Min(15f, 0.8f * height / pt, 0.9f * width / pt);
             for (int i = 0; i < pattern.Length; i++)
             {
                 string symbol = "·";
@@ -256,13 +263,15 @@ namespace GuitarAR
                     if (hit.Position == i)
                         symbol = hit.Kind == StrumKind.Down ? "↓" : hit.Kind == StrumKind.Up ? "↑" : "×";
                 }
-                var cell = new Rect(area.x + i * (width + gap), area.y + 2f * pt, width, area.height - 4f * pt);
+                int column = i % perRow, line = i / perRow;
+                var cell = new Rect(area.x + column * (width + gap), area.y + inset + line * (height + gap), width, height);
                 bool lit = i == now;
                 bool onBeat = i % pattern.SlotsPerBeat == 0;
-                GuitarUI.Fill(cell, Mathf.Min(8f * pt, width * 0.4f), lit ? GuitarUI.Accent : onBeat ? GuitarUI.Track : new Color(1f, 1f, 1f, 0.04f));
+                float radius = Mathf.Min(8f * pt, width * 0.4f, height * 0.4f);
+                GuitarUI.Fill(cell, radius, lit ? GuitarUI.Accent : onBeat ? GuitarUI.Track : new Color(1f, 1f, 1f, 0.04f));
                 if (i == next && !lit)
-                    GuitarUI.Outline(cell, Mathf.Min(8f * pt, width * 0.4f), Mathf.Max(2f, 2f * pt), GuitarUI.Accent);
-                GuitarUI.Label(cell, symbol, 15f, lit ? GuitarUI.OnAccent : GuitarUI.Text, true);
+                    GuitarUI.Outline(cell, radius, Mathf.Max(2f, 2f * pt), GuitarUI.Accent);
+                GuitarUI.Label(cell, symbol, font, lit ? GuitarUI.OnAccent : GuitarUI.Text, true);
             }
         }
 

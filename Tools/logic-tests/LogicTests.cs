@@ -40,7 +40,7 @@ static class LogicTests
             Test("Assisted: ожидание не больше 40 мс и никогда в прошлом", AssistedSnapping),
             Test("Assisted: звучат только удары рисунка", AssistedFollowsPattern),
             Test("Free: удар сразу", FreePlaysNow),
-            Test("Паттерны: поп = ↓ _ ↓ ↑ _ ↑ ↓ ↑", PopPatternData),
+            Test("Паттерны: поп = ↓ _ ↓ ↑ _ ↑ ↓ ↑, восьмёрка по видео", PopPatternData),
             Test("Жесты по углам суставов, в любом повороте руки", GesturesByAngles),
             Test("Аккорд переключается только после удержания 150 мс", GestureHold),
             Test("Роли рук: зеркало, левша, ручная смена", HandRoles),
@@ -304,7 +304,7 @@ static class LogicTests
 
     static void EasyPatternSwitch()
     {
-        // Поп playing; switched to Восьмёрка (triplets, 12 slots) in the middle of a bar.
+        // Поп playing; switched to Восьмёрка (eighths over two bars, 16 slots) in the middle of a bar.
         var engine = new GuitarRhythmEngine { Mode = PlayMode.Easy, Bpm = 90, Pattern = StrumPattern.All[1] };
         engine.Start(0);
         var sounds = RunEngine(engine, 0, 2.3, () => 1 / 60.0);
@@ -317,17 +317,17 @@ static class LogicTests
             "первый удар нового рисунка: его начало");
         Check(sounds.Count > before && sounds[before].Time > lastOld && sounds[before].Time - lastOld < 0.34 + 1e-6,
             "начинается со следующей доли, без паузы");
-        // From there on, the strokes are on the triplet grid from that start.
-        double start = sounds[before].Time, slot = 60.0 / 90 / 3;
+        // From there on, the strokes are on the eighth grid from that start.
+        double start = sounds[before].Time, slot = 60.0 / 90 / 2;
         bool onGrid = true;
         for (int i = before; i < sounds.Count; i++)
         {
             double slots = (sounds[i].Time - start) / slot;
             onGrid &= Math.Abs(slots - Math.Round(slots)) < 1e-6;
-            int inBar = (int)Math.Round(slots) % 12;
+            int inBar = (int)Math.Round(slots) % 16;
             onGrid &= Array.Exists(engine.Pattern.Hits, h => h.Position == inBar);
         }
-        Check(onGrid, "дальше удары на сетке триолей, по рисунку");
+        Check(onGrid, "дальше удары на сетке восьмых, по рисунку");
     }
 
     static void AssistedSnapping()
@@ -412,6 +412,16 @@ static class LogicTests
         Check(new string(grid) == "D_DU_UDU", "поп: " + new string(grid));
         var simple = StrumPattern.All[0];
         Check(simple.Hits.Length == 4 && Array.TrueForAll(simple.Hits, h => h.Kind == StrumKind.Down && h.Position % 2 == 0), "простой: вниз на каждую четверть");
+        // Восьмёрка, from the lesson video: 1 и 2 и 3 и 4 и | 5 и 6 и 7 и 8 и.
+        var eight = StrumPattern.All[3];
+        var row = new char[eight.Length];
+        for (int i = 0; i < row.Length; i++)
+            row[i] = '_';
+        foreach (var hit in eight.Hits)
+            row[hit.Position] = hit.Kind == StrumKind.Down ? 'D' : hit.Kind == StrumKind.Up ? 'U' : 'X';
+        Check(eight.SlotsPerBeat == 2 && new string(row) == "D___D__U_UD_D_DU", "восьмёрка: " + new string(row));
+        // Down only on a count, up only on an и: the hand keeps swinging down-up.
+        Check(Array.TrueForAll(eight.Hits, h => (h.Kind == StrumKind.Down) == (h.Position % 2 == 0)), "восьмёрка: вниз на счёт, вверх на «и»");
     }
 
     // ---- Gestures ----
