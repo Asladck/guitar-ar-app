@@ -18,7 +18,7 @@ try {
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
 
-  await page.goto(server.url + '?mode=demo');
+  await page.goto(server.url + '?mode=demo&center=0');
   await page.evaluate(() => window.guitarAR.unlockAudio());
   await page.waitForTimeout(6000);
   let s = await page.evaluate(() => window.guitarAR.state());
@@ -40,6 +40,25 @@ try {
   s = await page.evaluate(() => window.guitarAR.state());
   check(s.mode === 'assisted', '«С помощью» switches');
 
+  // Where the guitar is drawn must be where strikes are looked for, mirrored (selfie) or not.
+  const gaps = await page.evaluate(() => {
+    const g = window.__guitarView;
+    const saved = { ...g.pose };
+    const out = [false, true].map((flip) => {
+      g.setPose({ x: 600, y: 400, scale: 400, angle: 0.5, flip, visible: true });
+      g.shown = 1;
+      g.render(0);
+      g.root.updateMatrixWorld(true);
+      const drawn = g.root.position.clone().set(0.36, 0, 0).applyMatrix4(g.root.matrixWorld);
+      const math = g.toScreen(0.36, 0);
+      const back = g.toLocal(math.x, math.y);
+      return Math.hypot(drawn.x + g.width / 2 - math.x, g.height / 2 - drawn.y - math.y) + Math.abs(back.u - 0.36) * 400 + Math.abs(back.v) * 400;
+    });
+    g.setPose(saved);
+    return out;
+  });
+  check(gaps.every((d) => d < 2), 'strikes are looked for where the guitar is drawn (normal, mirrored)', gaps.map((d) => d.toFixed(1) + ' px').join(', '));
+
   const shot = await page.evaluate(() => window.guitarAR.screenshotDataURL().length);
   check(shot > 50000, 'in-app screenshot renders', `${Math.round(shot / 1024)} KB`);
   check(errors.length === 0, 'no errors on the page', errors.slice(0, 3).join(' | '));
@@ -52,6 +71,7 @@ try {
   await cam.waitForTimeout(2000);
   s = await cam.evaluate(() => window.guitarAR.state());
   check(s.tracker === 'ready', 'camera mode: body and hand tracking loaded', `${s.delegate}, ${s.fps} fps`);
+  check(s.guitarVisible, 'camera mode: guitar in the centre of the screen (test mode, on by default)');
   check(camErrors.length === 0, 'camera mode: no errors', camErrors.slice(0, 3).join(' | '));
 } finally {
   await browser.close();

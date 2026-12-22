@@ -48,6 +48,9 @@ const state = {
   size: store.get('size', 1),
   indexGate: store.get('indexGate', false),
   skeleton: store.get('skeleton', true),
+  // Temporary for testing (Aibar, 2026-12-22): the guitar stays in the middle of the screen
+  // instead of following the body. Settings toggle; ?center=0 / ?center=1 override.
+  centered: params.has('center') ? params.get('center') !== '0' : store.get('centered', true),
   bodySeen: -Infinity,
   strumSeen: -Infinity,
   fretSeen: -Infinity,
@@ -158,7 +161,25 @@ function toScreen(p) {
 // ---------------------------------------------------------------- guitar on the body
 
 const lerp = (a, b, t) => a + (b - a) * t;
+
+function markBody(pose, now) {
+  if (pose[11]?.visibility > 0.5 && pose[12]?.visibility > 0.5) state.bodySeen = now;
+}
+/** Test mode: the guitar in the middle of the screen, the same size whatever the camera sees. */
+function placeCentered() {
+  const scale = (Math.min(W * 0.8, H * 0.95) / 1.05) * state.size * 0.8;
+  const flip = state.source === 'selfie'; // in the mirror the neck goes to the player's left = screen left
+  guitar.setPose({ x: 0, y: 0, scale, angle: 0.35, flip });
+  const c = guitar.toScreen(0.03, 0); // the middle of the guitar, tail to headstock
+  guitar.setPose({ x: W / 2 - c.x, y: H * 0.52 - c.y, visible: true });
+}
+
 function placeGuitar(pose, now, dt) {
+  if (state.centered) {
+    if (pose) markBody(pose, now);
+    placeCentered();
+    return;
+  }
   if (!pose) return;
   const L = pose.map(toScreen);
   const rs = L[12];
@@ -431,7 +452,7 @@ function bindUI() {
     store.set('size', state.size);
     $('size-value').textContent = `${e.target.value}%`;
   });
-  for (const [id, key] of [['metronome', 'metronome'], ['index-gate', 'indexGate'], ['skeleton', 'skeleton']]) {
+  for (const [id, key] of [['metronome', 'metronome'], ['index-gate', 'indexGate'], ['skeleton', 'skeleton'], ['centered', 'centered']]) {
     const el = $(id);
     el.checked = key === 'metronome' ? engine.metronome : state[key];
     el.addEventListener('change', () => {
@@ -582,7 +603,8 @@ function step() {
       handleHands(r.hands, now);
     }
   }
-  if (state.source && now - state.bodySeen > 0.6) guitar.setPose({ visible: false });
+  if (state.source && state.centered) placeCentered();
+  else if (state.source && now - state.bodySeen > 0.6) guitar.setPose({ visible: false });
 
   if (engine.playing && state.handSinceStart && now - state.strumSeen > 0.5) stopMusic('рука пропала');
   if (engine.playing && !guitar.pose.visible) stopMusic('гитара пропала');

@@ -319,8 +319,9 @@ export class GuitarView {
     const { x, y, scale, angle, flip } = this.pose;
     const dx = px - x;
     const dy = -(py - y);
-    const c = Math.cos(-angle);
-    const s = Math.sin(-angle);
+    const turn = flip ? -angle : angle; // mirrored, the neck still rises: the turn is the other way
+    const c = Math.cos(-turn);
+    const s = Math.sin(-turn);
     let u = (dx * c - dy * s) / scale;
     const v = (dx * s + dy * c) / scale;
     if (flip) u = -u;
@@ -331,8 +332,9 @@ export class GuitarView {
   toScreen(u, v) {
     const { x, y, scale, angle, flip } = this.pose;
     const uu = flip ? -u : u;
-    const c = Math.cos(angle);
-    const s = Math.sin(angle);
+    const turn = flip ? -angle : angle;
+    const c = Math.cos(turn);
+    const s = Math.sin(turn);
     return { x: x + (uu * c - v * s) * scale, y: y - (uu * s + v * c) * scale };
   }
 
