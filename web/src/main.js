@@ -6,7 +6,7 @@
 import { GuitarView } from './guitar.js';
 import { GuitarAudio } from './audio.js';
 import { CHORDS, PATTERNS, PATTERN_SYMBOL, RhythmEngine } from './music.js';
-import { GestureHold, StrikeDetector, fingerState, palm, readGesture } from './hands.js';
+import { GestureHold, INDEX_TIP, StrikeDetector, fingerState, palm, readGesture } from './hands.js';
 import { DemoPerson } from './demo.js';
 
 const $ = (id) => document.getElementById(id);
@@ -230,7 +230,9 @@ function handleHands(hands, now) {
   const list = hands.map((h) => {
     const pts = h.map(toScreen);
     const p = palm(pts);
-    return { pts, palm: p, local: guitar.toLocal(p.x, p.y) };
+    // The palm tells which hand it is; the index fingertip is what strikes the strings.
+    const tip = pts[INDEX_TIP];
+    return { pts, palm: p, local: guitar.toLocal(p.x, p.y), tip, tipLocal: guitar.toLocal(tip.x, tip.y) };
   });
   let strum = null;
   let fret = null;
@@ -259,9 +261,9 @@ function handleHands(hands, now) {
   if (strum) {
     state.strumSeen = now;
     state.handSinceStart = true;
-    state.trail.push({ x: strum.palm.x, y: strum.palm.y, t: now });
+    state.trail.push({ x: strum.tip.x, y: strum.tip.y, t: now });
     const gateOk = !state.indexGate || fingerState(strum.pts, 0) === 'straight';
-    const hit = strikes.update(strum.local, now);
+    const hit = strikes.update(strum.tipLocal, now);
     if (hit && gateOk) onStrike(hit);
   } else strikes.reset();
 }
@@ -561,6 +563,16 @@ function drawOverlay(now) {
       octx.arc(p.x, p.y, 2.5, 0, Math.PI * 2);
       octx.fill();
     }
+    if (h.role === 'strum') {
+      // The point that strikes: the index fingertip.
+      octx.fillStyle = '#fff';
+      octx.strokeStyle = `rgba(${color},1)`;
+      octx.lineWidth = 4;
+      octx.beginPath();
+      octx.arc(h.tip.x, h.tip.y, 7, 0, Math.PI * 2);
+      octx.fill();
+      octx.stroke();
+    }
   }
 }
 
@@ -647,6 +659,7 @@ window.guitarAR = {
     chordChanges: state.chordChanges,
     tracker: state.trackerState,
     delegate: state.tracker?.delegate || null,
+    strikePoint: state.lastHands.find((h) => h.role === 'strum')?.tipLocal || null,
     fps: Math.round(state.fps),
     frames: state.frames,
   }),
