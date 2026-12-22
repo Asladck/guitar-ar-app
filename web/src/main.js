@@ -134,7 +134,7 @@ async function ensureTracker() {
   try {
     const { Tracker } = await import('./tracking.js');
     const tracker = new Tracker();
-    await tracker.init();
+    await tracker.init(params.get('delegate') === 'cpu');
     state.tracker = tracker;
     state.trackerState = 'ready';
     toast('Встань в кадр по пояс — гитара появится на тебе', 4);
@@ -148,8 +148,8 @@ async function ensureTracker() {
 // Normalized landmark (0..1 of the source picture) -> screen px, like object-fit: cover.
 function toScreen(p) {
   if (state.source === 'demo') return { x: p.x * W, y: p.y * H, z: (p.z || 0) * W, visibility: p.visibility ?? 1 };
-  const vw = video.videoWidth || 1280;
-  const vh = video.videoHeight || 720;
+  const vw = state.testFrame?.width || video.videoWidth || 1280;
+  const vh = state.testFrame?.height || video.videoHeight || 720;
   const k = Math.max(W / vw, H / vh);
   const ox = (W - vw * k) / 2;
   const oy = (H - vh * k) / 2;
@@ -265,11 +265,12 @@ function handleHands(hands, now) {
     const gateOk = !state.indexGate || fingerState(strum.pts, 0) === 'straight';
     const hit = strikes.update(strum.tipLocal, now);
     if (hit && gateOk) onStrike(hit);
-  } else strikes.reset();
+  } else strikes.missed(now);
 }
 
 function onStrike(hit) {
   state.strikes++;
+  state.lastStrike = hit.direction;
   const now = audio.now;
   const wasPlaying = engine.playing;
   const sound = engine.onStrike(hit.direction, hit.strength, now);
@@ -584,7 +585,7 @@ let fpsN = 0;
 const sounds = [];
 function frame() {
   try {
-    step();
+    if (!state.testFrame) step(); // tests feed frames themselves
   } catch (e) {
     console.error(e);
   }
@@ -671,6 +672,17 @@ window.guitarAR = {
   setPattern: (name) => document.querySelector(`#seg-pattern [data-i="${PATTERNS.findIndex((p) => p.name === name)}"]`)?.click(),
   play: () => playMusic(),
   stop: () => stopMusic('кнопка'),
+  /** Tests: one picture (canvas) through the real hand tracking and strike detection, at time t (s). */
+  feedFrame: (canvas, t) => {
+    state.testFrame = canvas;
+    if (state.centered) placeCentered();
+    const hands = state.tracker.detectHands(canvas, t * 1000);
+    const before = state.strikes;
+    handleHands(hands, t);
+    const strum = state.lastHands.find((h) => h.role === 'strum');
+    return { hands: hands.length, tip: strum ? { x: strum.tip.x, y: strum.tip.y } : null, local: strum?.tipLocal || null, struck: state.strikes > before ? state.lastStrike : null };
+  },
+  toScreen: (u, v) => guitar.toScreen(u, v),
   demoStrumming: (on) => (demo.strumming = on),
   screenshotDataURL: () => composite().toDataURL('image/png'),
 };

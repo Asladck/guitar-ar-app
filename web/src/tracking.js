@@ -14,8 +14,7 @@ export class Tracker {
     this.lastVideoTime = -1;
   }
 
-  async init(onProgress) {
-    onProgress?.('Загружаю нейросети…');
+  async init(cpuOnly = false) {
     const fileset = await FilesetResolver.forVisionTasks(BASE + 'wasm');
     const make = async (delegate) => {
       const [pose, hands] = await Promise.all([
@@ -38,6 +37,7 @@ export class Tracker {
       return { pose, hands };
     };
     try {
+      if (cpuOnly) throw new Error('CPU asked for');
       Object.assign(this, await make('GPU'));
       this.delegate = 'GPU';
     } catch (e) {
@@ -45,6 +45,11 @@ export class Tracker {
       Object.assign(this, await make('CPU'));
       this.delegate = 'CPU';
     }
+  }
+
+  /** Hands only, on any picture. nowMs must keep growing. */
+  detectHands(source, nowMs) {
+    return this.hands.detectForVideo(source, nowMs).landmarks || [];
   }
 
   /** Runs both models on the current video frame. Returns null if the frame hasn't changed. */
