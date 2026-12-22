@@ -29,6 +29,18 @@ try {
   check(s.samplesLoaded === s.samplesTotal && s.samplesTotal > 50, 'guitar recordings loaded', `${s.samplesLoaded}/${s.samplesTotal}`);
   check(s.chordChanges >= 1, 'finger gestures changed the chord', `${s.chordChanges} changes, now ${s.chord}`);
 
+  // The drawn guitarist's fingertip swings ±0.1 m across the strings; the palm is elsewhere.
+  const tips = await page.evaluate(async () => {
+    const seen = [];
+    for (let i = 0; i < 40; i++) {
+      const p = window.guitarAR.state().strikePoint;
+      if (p) seen.push(p.v);
+      await new Promise((r) => setTimeout(r, 25));
+    }
+    return [Math.min(...seen), Math.max(...seen)];
+  });
+  check(tips[0] < -0.05 && tips[0] > -0.14 && tips[1] > 0.05 && tips[1] < 0.14, 'the index fingertip is the striking point', tips.map((v) => v.toFixed(2)).join(' … ') + ' m');
+
   await page.evaluate(() => window.guitarAR.setMode('free'));
   const before = (await page.evaluate(() => window.guitarAR.state())).strokes;
   await page.waitForTimeout(2000);

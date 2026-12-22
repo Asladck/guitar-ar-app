@@ -3,6 +3,7 @@
 // Hands come in as 21 MediaPipe landmarks already turned into screen pixels {x, y, z}.
 
 const MCP = [5, 9, 13, 17];
+export const INDEX_TIP = 8; // the point that strikes the strings (Aibar, 2026-12-22: not the palm)
 
 function angleAt(a, b, c) {
   const ux = a.x - b.x, uy = a.y - b.y, uz = a.z - b.z;
@@ -74,7 +75,7 @@ export class GestureHold {
 }
 
 /**
- * A strike is the strumming hand's palm crossing the string band, in guitar metres:
+ * A strike is the strumming hand's index fingertip crossing the string band, in guitar metres:
  * from above the low E (+v) to below the high e (−v) is down, the other way up.
  * The hand must start outside the band on one side and end outside it on the other,
  * within the body's length (u), and move fast enough.

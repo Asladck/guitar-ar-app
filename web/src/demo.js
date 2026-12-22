@@ -71,6 +71,12 @@ export class DemoPerson {
       const strumPalm = guitar.toScreen(u, v);
       const strumDir = norm(sub(strumPalm, body.rs));
       const strum = makeHand(strumPalm, rotate(strumDir, -0.5), hs, 4, true);
+      // The index fingertip is what strikes: move the hand so the tip, not the palm, is there.
+      const shift = sub(strumPalm, strum[8]);
+      for (const p of strum) {
+        p.x += shift.x;
+        p.y += shift.y;
+      }
       // Fretting hand: on the neck, fingers up over the strings.
       const bar = Math.floor(t / (slotSeconds * 8)) % PROGRESSION.length;
       const fingers = PROGRESSION[bar];
