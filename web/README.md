@@ -31,6 +31,7 @@ npm run dev          # http://localhost:5173 (и адрес в локально�
 ```bash
 npm run build
 npm test             # headless Chromium: демо + фейковая камера, 12 проверок
+npm run test:hands   # фото настоящей руки машет через струны: сколько ударов поймано (~1 мин)
 npm run shots        # скриншоты iPhone/десктоп в web/shots/
 npm run shots -- https://<адрес-деплоя>/   # скриншоты живого сайта
 ```

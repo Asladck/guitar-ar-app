@@ -86,6 +86,7 @@ export class StrikeDetector {
     this.uMin = -0.5;
     this.uMax = 0.08;
     this.minSpeed = 0.35; // m/s across the strings
+    this.maxGap = 0.2; // s without the hand that a swing survives
     this.side = 0; // +1 above, -1 below, 0 unknown
     this.prev = null;
     this.lastStrike = -Infinity;
@@ -97,8 +98,18 @@ export class StrikeDetector {
     this.prev = null;
   }
 
+  /**
+   * The hand wasn't found in this frame. Mid-swing it's blurred and tracking drops it for a
+   * frame or two, so where the finger was is remembered for a moment: found again on the other
+   * side of the strings, it's a strike.
+   */
+  missed(t) {
+    if (this.prev && t - this.prev.t > this.maxGap) this.reset();
+  }
+
   /** p = {u, v} in metres, t in seconds. Returns {direction:'D'|'U', strength, u} or null. */
   update(p, t) {
+    this.missed(t);
     const prev = this.prev;
     this.prev = { ...p, t };
     if (p.u < this.uMin || p.u > this.uMax) {
