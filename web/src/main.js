@@ -176,18 +176,19 @@ function placeGuitar(pose, now, dt) {
   const rh = L[24];
   const lh = L[23];
   if (rh.visibility > 0.5 && lh.visibility > 0.5 && rh.y < H * 1.05) hip = { x: (rh.x + lh.x) / 2, y: (rh.y + lh.y) / 2 };
-  // The body of the guitar sits on the belly, a little to the player's right; the neck rises
+  // The body of the guitar sits on the chest, a little to the player's right (Aibar,
+  // 2026-12-22: on the belly it was too low and too big to test with); the neck rises
   // towards the left shoulder.
   const anchor = {
-    x: lerp(mid.x, hip.x, 0.72) - across.x * S * 0.12,
-    y: lerp(mid.y, hip.y, 0.72) - across.y * S * 0.12,
+    x: lerp(mid.x, hip.x, 0.4) - across.x * S * 0.1,
+    y: lerp(mid.y, hip.y, 0.4) - across.y * S * 0.1,
   };
-  const target = { x: ls.x + across.x * S * 0.5 - down.x * S * 0.15, y: ls.y + across.y * S * 0.5 - down.y * S * 0.15 };
+  const target = { x: ls.x + across.x * S * 0.6 - down.x * S * 0.25, y: ls.y + across.y * S * 0.6 - down.y * S * 0.25 };
   const dx = target.x - anchor.x;
   const dy = -(target.y - anchor.y);
   const flip = dx < 0;
   const angle = Math.max(0.12, Math.min(0.75, Math.atan2(dy, Math.abs(dx))));
-  const scale = (S / 0.42) * state.size;
+  const scale = (S / 0.62) * state.size; // about two thirds of a real guitar against the shoulders
   const goal = { anchorX: anchor.x, anchorY: anchor.y, scale, angle, flip };
   const s = state.smooth;
   const a = 1 - Math.exp(-dt * 14);
