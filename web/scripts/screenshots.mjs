@@ -23,6 +23,9 @@ try {
     await page.evaluate(() => window.guitarAR.unlockAudio());
     await page.waitForTimeout(4500);
     await page.screenshot({ path: `shots/${v.name}-demo.png` });
+    await page.goto(server.url + '?mode=selfie');
+    await page.waitForTimeout(2500);
+    await page.screenshot({ path: `shots/${v.name}-selfie.png` });
     console.log(`shots/${v.name}-*.png`, JSON.stringify(await page.evaluate(() => window.guitarAR.state())));
     await page.close();
   }
