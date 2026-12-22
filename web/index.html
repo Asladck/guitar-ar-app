@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+    <meta name="theme-color" content="#0b0816" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <title>AR Guitar — играй в воздухе</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎸</text></svg>" />
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <div id="stage">
+      <video id="cam" playsinline muted autoplay></video>
+      <div id="demo-holder"></div>
+      <canvas id="gl"></canvas>
+      <canvas id="overlay"></canvas>
+      <div id="flash"></div>
+    </div>
+
+    <div id="hud" hidden>
+      <div class="top">
+        <div class="chord-badge glass" id="chord-badge">
+          <div class="chord-name" id="chord-name">Am</div>
+          <div class="chord-hint" id="chord-hint">☝ 1 палец</div>
+        </div>
+        <div class="pattern glass" id="pattern">
+          <div class="pattern-head">
+            <span id="pattern-name">Поп</span>
+            <span class="bpm" id="pattern-bpm">90 уд/мин</span>
+          </div>
+          <div class="slots" id="slots"></div>
+        </div>
+        <div class="top-buttons">
+          <button class="icon glass" id="btn-shot" title="Скриншот (S)">📸</button>
+          <button class="icon glass" id="btn-settings" title="Настройки">⚙️</button>
+        </div>
+      </div>
+
+      <div class="status glass" id="status">
+        <span id="st-body" class="dot">Тело</span>
+        <span id="st-strum" class="dot">Правая</span>
+        <span id="st-fret" class="dot">Левая</span>
+        <span id="st-fps">— fps</span>
+      </div>
+
+      <div class="toast" id="toast"></div>
+
+      <div class="bottom">
+        <div class="chips" id="chips"></div>
+        <div class="controls">
+          <div class="seg glass" id="seg-source">
+            <button data-source="rear">🧍 На человеке</button>
+            <button data-source="selfie">🤳 Селфи</button>
+            <button data-source="demo">✨ Демо</button>
+          </div>
+          <button class="play glass" id="btn-play" title="Играть / стоп (пробел)">▶</button>
+          <div class="seg glass" id="seg-mode">
+            <button data-mode="easy">Авто</button>
+            <button data-mode="assisted">С помощью</button>
+            <button data-mode="free">Сам</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="sheet glass" id="sheet" hidden>
+        <div class="sheet-head">
+          <b>Настройки</b>
+          <button class="icon" id="btn-close">✕</button>
+        </div>
+        <label>Рисунок боя</label>
+        <div class="seg small" id="seg-pattern"></div>
+        <label>Темп: <b id="bpm-value">90</b> уд/мин</label>
+        <input type="range" id="bpm" min="60" max="160" step="1" />
+        <label>Размер гитары: <b id="size-value">100%</b></label>
+        <input type="range" id="size" min="60" max="150" step="5" />
+        <label class="toggle"><input type="checkbox" id="metronome" /> Метроном</label>
+        <label class="toggle"><input type="checkbox" id="index-gate" /> Удар только с поднятым указательным</label>
+        <label class="toggle"><input type="checkbox" id="skeleton" /> Показывать скелет рук</label>
+        <div class="help">
+          <b>Как играть.</b> Встань в кадр по пояс — гитара сядет на тебя. Взмахни правой рукой по струнам у
+          розетки: вниз — удар вниз, вверх — нижний удар. Левой рукой покажи 1–4 пальца: Am, C, G, F.
+          В «Авто» первый взмах запускает бой, кулак — стоп. На компьютере: ↓/↑ — удары, 1–7 — аккорды,
+          пробел — старт/стоп, S — скриншот. Мышкой можно провести по струнам.
+        </div>
+      </div>
+    </div>
+
+    <div id="start">
+      <div class="start-card">
+        <div class="logo">🎸</div>
+        <h1>AR <span>Guitar</span></h1>
+        <p>Гитара появляется на человеке в кадре. Играй рукой в воздухе — без экрана.</p>
+        <div class="start-buttons">
+          <button class="big primary" data-start="rear">🧍 Камера: на человеке</button>
+          <button class="big" data-start="selfie">🤳 Селфи-камера</button>
+          <button class="big ghost" data-start="demo">✨ Демо без камеры</button>
+        </div>
+        <div class="loading" id="loading"></div>
+        <p class="small-print">Камера работает только у тебя в браузере, видео никуда не отправляется.</p>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

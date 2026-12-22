@@ -5,6 +5,12 @@ on a real surface around you, and lets you play it by strumming in the air in fr
 Built with Unity 6 (6000.6), Universal Render Pipeline and AR Foundation (ARKit on iOS; the project
 also has ARCore for Android, but body tracking and hand tracking are iOS only).
 
+## Web version
+
+`web/` is a browser version of the same guitar (camera, selfie and a no-camera demo), built with
+three.js and MediaPipe, deployed on Vercel. It can be opened on any phone or computer and tested
+headless. See [web/README.md](web/README.md).
+
 ## What's here
 
 | Path | What it is |

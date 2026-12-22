@@ -1,0 +1,125 @@
+// Reading the hands, like the iOS app's Logic folder: finger gestures pick a chord
+// (1-4 fingers = Am C G F, a fist stops), and a strike is the strumming hand crossing the strings.
+// Hands come in as 21 MediaPipe landmarks already turned into screen pixels {x, y, z}.
+
+const MCP = [5, 9, 13, 17];
+
+function angleAt(a, b, c) {
+  const ux = a.x - b.x, uy = a.y - b.y, uz = a.z - b.z;
+  const vx = c.x - b.x, vy = c.y - b.y, vz = c.z - b.z;
+  const dot = ux * vx + uy * vy + uz * vz;
+  const len = Math.hypot(ux, uy, uz) * Math.hypot(vx, vy, vz) || 1;
+  // 0 = straight (the joints in line), 180 = folded back.
+  return 180 - (Math.acos(Math.max(-1, Math.min(1, dot / len))) * 180) / Math.PI;
+}
+
+const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+
+export function handSize(h) {
+  return dist(h[0], h[9]);
+}
+
+/** 'straight' | 'bent' | 'unknown' for finger f (0 index .. 3 little). */
+export function fingerState(h, f) {
+  const size = handSize(h);
+  if (size < 1) return 'unknown';
+  const m = MCP[f];
+  const bend = angleAt(h[m], h[m + 1], h[m + 2]) + 0.5 * angleAt(h[m + 1], h[m + 2], h[m + 3]);
+  const reach = (dist(h[m + 3], h[0]) - dist(h[m], h[0])) / size;
+  if (bend <= 40 && reach >= 0.3) return 'straight';
+  if (bend >= 70 || reach <= 0.1) return 'bent';
+  return 'unknown';
+}
+
+/** 1..4 straight fingers counted from the index (the rest bent), 'fist', or null. */
+export function readGesture(h) {
+  const states = [0, 1, 2, 3].map((f) => fingerState(h, f));
+  if (states.every((s) => s === 'bent')) return 'fist';
+  let n = 0;
+  while (n < 4 && states[n] === 'straight') n++;
+  if (n === 0) return null;
+  for (let f = n; f < 4; f++) if (states[f] !== 'bent') return n === 4 ? 4 : null;
+  return n;
+}
+
+export function palm(h) {
+  const x = (h[0].x + h[5].x + h[9].x + h[17].x) / 4;
+  const y = (h[0].y + h[5].y + h[9].y + h[17].y) / 4;
+  return { x, y };
+}
+
+/** Holds a gesture for `hold` seconds before it counts. */
+export class GestureHold {
+  constructor(hold) {
+    this.hold = hold;
+    this.current = null;
+    this.since = 0;
+    this.fired = null;
+  }
+
+  /** Returns the gesture once when it has been held long enough, else null. */
+  update(gesture, now) {
+    if (gesture !== this.current) {
+      this.current = gesture;
+      this.since = now;
+      this.fired = null;
+      return null;
+    }
+    if (gesture !== null && this.fired !== gesture && now - this.since >= this.hold) {
+      this.fired = gesture;
+      return gesture;
+    }
+    return null;
+  }
+}
+
+/**
+ * A strike is the strumming hand's palm crossing the string band, in guitar metres:
+ * from above the low E (+v) to below the high e (−v) is down, the other way up.
+ * The hand must start outside the band on one side and end outside it on the other,
+ * within the body's length (u), and move fast enough.
+ */
+export class StrikeDetector {
+  constructor() {
+    this.margin = 0.035; // m either side of the strings' middle
+    this.uMin = -0.5;
+    this.uMax = 0.08;
+    this.minSpeed = 0.35; // m/s across the strings
+    this.side = 0; // +1 above, -1 below, 0 unknown
+    this.prev = null;
+    this.lastStrike = -Infinity;
+    this.trail = [];
+  }
+
+  reset() {
+    this.side = 0;
+    this.prev = null;
+  }
+
+  /** p = {u, v} in metres, t in seconds. Returns {direction:'D'|'U', strength, u} or null. */
+  update(p, t) {
+    const prev = this.prev;
+    this.prev = { ...p, t };
+    if (p.u < this.uMin || p.u > this.uMax) {
+      this.side = 0;
+      return null;
+    }
+    let result = null;
+    const now = p.v > this.margin ? 1 : p.v < -this.margin ? -1 : 0;
+    if (now !== 0) {
+      if (this.side !== 0 && now !== this.side && prev && t - this.lastStrike > 0.07) {
+        const speed = Math.abs(p.v - prev.v) / Math.max(1e-3, t - prev.t);
+        if (speed >= this.minSpeed) {
+          result = {
+            direction: now < 0 ? 'D' : 'U',
+            strength: Math.max(0.35, Math.min(1, speed / 2.5)),
+            u: p.u,
+          };
+          this.lastStrike = t;
+        }
+      }
+      this.side = now;
+    }
+    return result;
+  }
+}
