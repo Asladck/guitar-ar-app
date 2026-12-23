@@ -26,6 +26,7 @@ namespace GuitarAR
 
         readonly GuitarRhythmEngine m_Engine = new GuitarRhythmEngine();
         readonly List<ScheduledSound> m_Sounds = new List<ScheduledSound>();
+        readonly GuitarSteadyDelay m_Steady = new GuitarSteadyDelay();
         readonly AudioSource[] m_Clicks = new AudioSource[2];
         AudioClip m_Click, m_AccentClick;
         int m_NextClick;
@@ -157,7 +158,11 @@ namespace GuitarAR
         /// </summary>
         public void OnStrike(Strike strike, double frameAge)
         {
-            double now = AudioSettings.dspTime;
+            // The swing's sound is held to a steady delay after the hand crossed the line, so an
+            // even strum stays even however late each strike happened to be found.
+            double waited = System.Math.Max(0, strike.DetectedTime - strike.Time) + System.Math.Max(0, frameAge);
+            double hold = m_Steady.Hold(waited);
+            double now = AudioSettings.dspTime + hold;
             LastStrikeTime = Time.unscaledTime;
             bool wasPlaying = m_Engine.IsPlaying;
             bool played = m_Engine.OnStrike(strike.Direction, strike.Strength, now, out var sound);
@@ -165,7 +170,7 @@ namespace GuitarAR
             if (played)
             {
                 PlayStroke(sound.Kind, 0.6f + 0.4f * sound.Strength, sound.Time);
-                m_LastTiming = $"удар {strike.Direction}: кадр был {frameAge * 1000:0} мс назад, звук запланирован через {(sound.Time - now) * 1000:0} мс после обработки"
+                m_LastTiming = $"удар {strike.Direction}: кадр был {frameAge * 1000:0} мс назад, от струн до обработки {waited * 1000:0} мс, звук ровно через {m_Steady.Delay * 1000:0} мс после взмаха (ждём ещё {hold * 1000:0} мс)"
                     + " (это не полная задержка от движения до звука: её надо мерить отдельно)";
             }
             else if (!wasPlaying && m_Engine.IsPlaying)
@@ -175,7 +180,7 @@ namespace GuitarAR
                 m_LastTiming = $"старт: кадр был {frameAge * 1000:0} мс назад, первый удар через {m_Engine.StartLead * 1000:0} мс после обработки";
                 GuitarDiagnosticsRecorder.Event(strike.DetectedTime, "easy start");
             }
-            HandOut(now);
+            HandOut(AudioSettings.dspTime);
         }
 
         /// <summary>Easy: the Play button.</summary>

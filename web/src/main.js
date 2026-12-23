@@ -5,7 +5,7 @@
 
 import { GuitarView } from './guitar.js';
 import { GuitarAudio } from './audio.js';
-import { CHORDS, PATTERNS, PATTERN_SYMBOL, RhythmEngine } from './music.js';
+import { CHORDS, PATTERNS, PATTERN_SYMBOL, RhythmEngine, SteadyDelay } from './music.js';
 import { GestureHold, INDEX_TIP, StrikeDetector, fingerState, palm, readGesture } from './hands.js';
 import { DemoPerson } from './demo.js';
 
@@ -39,6 +39,8 @@ demo.canvas.hidden = true;
 
 const strikes = new StrikeDetector();
 const pointerStrikes = new StrikeDetector();
+// Camera swings sound a steady time after the finger passed the strings, so an even strum stays even.
+const steady = new SteadyDelay();
 const chordHold = new GestureHold(0.15);
 const fistHold = new GestureHold(0.4);
 
@@ -264,14 +266,19 @@ function handleHands(hands, now) {
     state.trail.push({ x: strum.tip.x, y: strum.tip.y, t: now });
     const gateOk = !state.indexGate || fingerState(strum.pts, 0) === 'straight';
     const hit = strikes.update(strum.tipLocal, now);
-    if (hit && gateOk) onStrike(hit);
+    if (hit && gateOk) {
+      // `now` is when the frame was taken; tracking it took a while since (tests: their own clock).
+      const late = state.testFrame ? 0 : Math.max(0, performance.now() / 1000 - now);
+      onStrike(hit, steady.hold(hit.time, now + late));
+    }
   } else strikes.missed(now);
 }
 
-function onStrike(hit) {
+/** wait = how long after now the swing's sound is due (camera swings: see SteadyDelay). */
+function onStrike(hit, wait = 0) {
   state.strikes++;
   state.lastStrike = hit.direction;
-  const now = audio.now;
+  const now = audio.now + wait;
   const wasPlaying = engine.playing;
   const sound = engine.onStrike(hit.direction, hit.strength, now);
   if (sound) playStroke(sound.kind, 0.6 + 0.4 * sound.strength, sound.time, hit.u ?? -0.17);
@@ -301,9 +308,18 @@ function setChord(i, why) {
   if (i < 0 || i >= CHORDS.length || i === state.chord) return;
   state.chord = i;
   state.chordChanges++;
+  // «Авто» hands its strokes to the audio clock ahead of time: those not sounding yet change too.
+  audio.rechord(i);
   store.set('chord', i);
   renderChord();
   if (why === 'жест') toast(`${CHORDS[i].name} ✋`, 0.8);
+}
+
+/** «Авто» while playing: the strokes handed out ahead are taken back, to be played the new way. */
+function retime() {
+  if (!engine.playing) return;
+  engine.rewind(audio.now);
+  audio.cancel(engine.nextTime - 0.005);
 }
 
 function playMusic() {
@@ -431,6 +447,7 @@ function bindUI() {
   $('seg-pattern').innerHTML = PATTERNS.map((p, i) => `<button data-i="${i}">${p.name}</button>`).join('');
   for (const b of document.querySelectorAll('#seg-pattern button')) {
     b.addEventListener('click', () => {
+      retime();
       engine.pattern = PATTERNS[Number(b.dataset.i)];
       store.set('pattern', Number(b.dataset.i));
       renderPattern();
@@ -444,6 +461,7 @@ function bindUI() {
   $('btn-close').addEventListener('click', () => ($('sheet').hidden = true));
   $('btn-shot').addEventListener('click', screenshot);
   $('bpm').addEventListener('input', (e) => {
+    retime();
     engine.bpm = Number(e.target.value);
     store.set('bpm', engine.bpm);
     renderPattern();
@@ -580,6 +598,21 @@ function drawOverlay(now) {
 // ---------------------------------------------------------------- main loop
 
 let lastT = performance.now() / 1000;
+// The camera's frames as the browser timestamps them (requestVideoFrameCallback): the capture time
+// where it's known, else when the frame was handed over. The page's own frame loop sees a camera
+// frame up to a screen frame later, and later still after a slow frame.
+let frameClock = null;
+let lastFrameAt = 0;
+function watchFrames() {
+  if (!video.requestVideoFrameCallback) return;
+  const onFrame = (t, meta) => {
+    const ms = meta.captureTime || meta.presentationTime || t;
+    frameClock = { mediaTime: meta.mediaTime, time: ms / 1000 };
+    video.requestVideoFrameCallback(onFrame);
+  };
+  video.requestVideoFrameCallback(onFrame);
+}
+watchFrames();
 let fpsAcc = 0;
 let fpsN = 0;
 const sounds = [];
@@ -612,8 +645,13 @@ function step() {
   } else if (state.source && state.tracker) {
     const r = state.tracker.detect(video, performance.now());
     if (r) {
+      // When the camera took the frame, if the browser says: the hand's movement is timed by it.
+      const f = frameClock;
+      const at = f && Math.abs(f.mediaTime - video.currentTime) < 1e-3 && f.time <= now && f.time > now - 0.25 ? f.time : now;
+      const shot = Math.max(at, lastFrameAt + 1e-3);
+      lastFrameAt = shot;
       placeGuitar(r.pose, now, dt);
-      handleHands(r.hands, now);
+      handleHands(r.hands, shot);
     }
   }
   if (state.source && state.centered) placeCentered();

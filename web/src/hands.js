@@ -75,10 +75,12 @@ export class GestureHold {
 }
 
 /**
- * A strike is the strumming hand's index fingertip crossing the string band, in guitar metres:
- * from above the low E (+v) to below the high e (−v) is down, the other way up.
- * The hand must start outside the band on one side and end outside it on the other,
- * within the body's length (u), and move fast enough.
+ * A strike is the strumming hand's index fingertip crossing the strings, in guitar metres: from
+ * above the low E (+v) to below the high e (−v) is down, the other way up. The swing must start
+ * outside the string band (`margin` either side of the strings' middle) and move fast enough; it
+ * counts the moment the fingertip passes the middle, as a real string would sound, not once it is
+ * out on the far side a frame or two later. After a strike the next one waits until the finger
+ * has been outside the band again, so stopping on the strings and pulling back plays nothing.
  */
 export class StrikeDetector {
   constructor() {
@@ -87,7 +89,7 @@ export class StrikeDetector {
     this.uMax = 0.08;
     this.minSpeed = 0.35; // m/s across the strings
     this.maxGap = 0.2; // s without the hand that a swing survives
-    this.side = 0; // +1 above, -1 below, 0 unknown
+    this.side = 0; // +1 above, -1 below: where the swing started; 0 = not ready
     this.prev = null;
     this.lastStrike = -Infinity;
     this.trail = [];
@@ -107,7 +109,12 @@ export class StrikeDetector {
     if (this.prev && t - this.prev.t > this.maxGap) this.reset();
   }
 
-  /** p = {u, v} in metres, t in seconds. Returns {direction:'D'|'U', strength, u} or null. */
+  /**
+   * p = {u, v} in metres, t in seconds (when the camera frame was taken). Returns
+   * {direction:'D'|'U', strength, u, time} or null. `time` is when the fingertip passed the
+   * strings' middle, between this frame and the one before: when the frames happen to fall
+   * changes from swing to swing, the swing doesn't, so sounds timed by it keep an even strum even.
+   */
   update(p, t) {
     this.missed(t);
     const prev = this.prev;
@@ -117,21 +124,26 @@ export class StrikeDetector {
       return null;
     }
     let result = null;
-    const now = p.v > this.margin ? 1 : p.v < -this.margin ? -1 : 0;
-    if (now !== 0) {
-      if (this.side !== 0 && now !== this.side && prev && t - this.lastStrike > 0.07) {
-        const speed = Math.abs(p.v - prev.v) / Math.max(1e-3, t - prev.t);
-        if (speed >= this.minSpeed) {
-          result = {
-            direction: now < 0 ? 'D' : 'U',
-            strength: Math.max(0.35, Math.min(1, speed / 2.5)),
-            u: p.u,
-          };
-          this.lastStrike = t;
-        }
+    const passed = this.side !== 0 && prev && (this.side > 0 ? p.v <= 0 : p.v >= 0);
+    if (passed && t - this.lastStrike > 0.07) {
+      const dt = Math.max(1e-3, t - prev.t);
+      const speed = Math.abs(p.v - prev.v) / dt;
+      if (speed >= this.minSpeed) {
+        // Where between the two frames it was on the middle (the frame before was still on the
+        // starting side, or the hand was lost for a moment and comes back past it).
+        const f = prev.v === p.v ? 1 : Math.max(0, Math.min(1, prev.v / (prev.v - p.v)));
+        result = {
+          direction: this.side > 0 ? 'D' : 'U',
+          strength: Math.max(0.35, Math.min(1, speed / 2.5)),
+          u: p.u,
+          time: prev.t + f * (t - prev.t),
+        };
+        this.lastStrike = t;
       }
-      this.side = now;
+      this.side = 0;
     }
+    if (p.v > this.margin) this.side = 1;
+    else if (p.v < -this.margin) this.side = -1;
     return result;
   }
 }
