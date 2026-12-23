@@ -54,7 +54,7 @@ namespace GuitarAR
         /// <summary>
         /// The patterns, all in 4/4. Простой and Поп are the beginner ones (eighths, counted
         /// 1 и 2 и 3 и 4 и); Шестёрка and Восьмёрка are the ones the app had before. Восьмёрка
-        /// runs two bars (1 и … 8 и).
+        /// runs 12 eighths (1 и … 6 и), so its metronome accent falls only on its start.
         /// </summary>
         public static readonly StrumPattern[] All =
         {
@@ -72,14 +72,14 @@ namespace GuitarAR
                 new PatternHit(0, StrumKind.Down, 1f), new PatternHit(2, StrumKind.Mute, 0.85f),
                 new PatternHit(3, StrumKind.Up, 0.65f), new PatternHit(5, StrumKind.Up, 0.65f),
                 new PatternHit(6, StrumKind.Mute, 0.85f), new PatternHit(7, StrumKind.Up, 0.65f)),
-            // Eighths over two bars, counted 1 и 2 и … 8 и (one count per metronome click):
-            // ↓ _ _ _ ↓ _ _ ↑ | _ ↑ ↓ _ ↓ _ ↓ ↑. Taken from the lesson video Aibar sent:
-            // ↓ on 1, 3, 6, 7, 8 and ↑ on 4и, 5и, 8и, no mutes.
-            new StrumPattern("Восьмёрка", 2, 16,
-                new PatternHit(0, StrumKind.Down, 1f), new PatternHit(4, StrumKind.Down, 0.85f),
-                new PatternHit(7, StrumKind.Up, 0.65f), new PatternHit(9, StrumKind.Up, 0.65f),
-                new PatternHit(10, StrumKind.Down, 0.85f), new PatternHit(12, StrumKind.Down, 0.85f),
-                new PatternHit(14, StrumKind.Down, 0.8f), new PatternHit(15, StrumKind.Up, 0.65f)),
+            // From the scheme Aibar sent (2026-12-23), one equal step each, read as eighths:
+            // вниз-пауза-вниз-пауза-вверх-вверх-пауза-вверх-вниз-пауза-вниз-вверх,
+            // ↓ _ ↓ _ ↑ ↑ | _ ↑ ↓ _ ↓ ↑ counted 1 и 2 и 3 и | 4 и 5 и 6 и (12 eighths, two rows on screen).
+            new StrumPattern("Восьмёрка", 2, 12,
+                new PatternHit(0, StrumKind.Down, 1f), new PatternHit(2, StrumKind.Down, 0.85f),
+                new PatternHit(4, StrumKind.Up, 0.7f), new PatternHit(5, StrumKind.Up, 0.65f),
+                new PatternHit(7, StrumKind.Up, 0.65f), new PatternHit(8, StrumKind.Down, 0.85f),
+                new PatternHit(10, StrumKind.Down, 0.85f), new PatternHit(11, StrumKind.Up, 0.65f)),
         };
     }
 
@@ -165,6 +165,9 @@ namespace GuitarAR
 
         /// <summary>Easy only: whether the pattern is playing.</summary>
         public bool IsPlaying { get; private set; }
+
+        /// <summary>Slots between accented clicks: a 4/4 bar, or the whole pattern when it isn't whole bars.</summary>
+        int BarSlots => m_Pattern.Length % (SlotsPerBeat * BeatsPerBar) == 0 ? SlotsPerBeat * BeatsPerBar : m_Pattern.Length;
 
         /// <summary>The grid's slots are the pattern's (eighths).</summary>
         int SlotsPerBeat => m_Pattern.SlotsPerBeat;
@@ -360,7 +363,7 @@ namespace GuitarAR
                         }
                     }
                     if (Metronome && inBar % perBeat == 0)
-                        sounds.Add(new ScheduledSound { Time = m_NextTime, IsClick = true, Accent = inBar % (perBeat * BeatsPerBar) == 0 });
+                        sounds.Add(new ScheduledSound { Time = m_NextTime, IsClick = true, Accent = inBar % BarSlots == 0 });
                 }
                 else
                 {
