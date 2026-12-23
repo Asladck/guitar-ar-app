@@ -16,6 +16,8 @@ export class GuitarAudio {
     this.total = 0;
     this.notesPlayed = 0;
     this.voices = [[], [], [], [], [], []]; // per string: what still rings, to fade on a new note
+    this.pending = []; // strokes handed to the audio clock that haven't started yet
+    this.collect = null; // the stroke being put together: its sources, to stop it before it starts
     this.onNote = null; // (stringIndex, time, strength) for the visuals
   }
 
@@ -95,6 +97,8 @@ export class GuitarAudio {
     const t = Math.max(time, ctx.currentTime);
     const sample = this.find(stringIndex, fret, volume > 0.8);
     const out = ctx.createGain();
+    // Silent until its start: a stop that cancels what's scheduled leaves it silent, not at full gain.
+    out.gain.value = 0;
     out.connect(this.master);
 
     // Fade what still rings on this string, a string plays one note at a time.
@@ -125,6 +129,7 @@ export class GuitarAudio {
       out.gain.setTargetAtTime(0, t + 0.004, 0.012);
       src.start(t);
       src.stop(t + 0.12);
+      this.collect?.push(slap);
       const slap = ctx.createBufferSource();
       slap.buffer = this.noise;
       const slapLp = ctx.createBiquadFilter();
@@ -141,12 +146,51 @@ export class GuitarAudio {
       src.start(t);
       src.stop(t + 3.2);
     }
+    this.collect?.push(src);
     this.notesPlayed++;
     this.onNote?.(stringIndex, t, volume, muted);
   }
 
   /** One stroke of a chord: strings one after another, low to high down, high to low up. */
   strum(kind, chordIndex, volume, time) {
+    if (!this.ctx) return;
+    const stroke = { kind, volume, time: Math.max(time, this.ctx.currentTime), sources: [] };
+    this.collect = stroke.sources;
+    try {
+      this.strings(kind, chordIndex, volume, time);
+    } finally {
+      this.collect = null;
+    }
+    const now = this.ctx.currentTime;
+    this.pending = this.pending.filter((p) => p.time > now);
+    if (stroke.time > now + 0.005) this.pending.push(stroke);
+  }
+
+  /**
+   * Strokes already handed to the audio clock but not started yet, from `from` on: stopped before
+   * they sound. Returns them, so they can be played again (another chord).
+   */
+  cancel(from, clicks = true) {
+    const gone = this.pending.filter((p) => p.time >= from && (clicks || !p.click));
+    this.pending = this.pending.filter((p) => !gone.includes(p));
+    for (const p of gone) {
+      for (const src of p.sources) {
+        try {
+          src.stop(0);
+        } catch {}
+        src.disconnect();
+      }
+    }
+    return gone;
+  }
+
+  /** The chord changed: strokes not started yet play the new one. */
+  rechord(chordIndex) {
+    if (!this.ctx) return;
+    for (const p of this.cancel(this.ctx.currentTime + 0.01, false)) this.strum(p.kind, chordIndex, p.volume, p.time);
+  }
+
+  strings(kind, chordIndex, volume, time) {
     const frets = CHORDS[chordIndex].frets;
     const roll = (kind === 'X' ? 0.5 : 1) * (0.008 - 0.0045 * Math.min(1, Math.max(0, volume)));
     const level = kind === 'U' ? volume * 0.85 : kind === 'X' ? volume * 0.9 : volume;
@@ -169,11 +213,13 @@ export class GuitarAudio {
     o.connect(g).connect(this.master);
     o.start(time);
     o.stop(time + 0.05);
+    if (time > this.ctx.currentTime + 0.005) this.pending.push({ click: true, time, sources: [o] });
   }
 
   silence(fade = 0.3) {
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
+    this.cancel(t);
     for (const list of this.voices) {
       for (const g of list) {
         g.cancelScheduledValues(t);

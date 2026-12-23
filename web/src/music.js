@@ -36,22 +36,43 @@ export const PATTERNS = [
 
 export const PATTERN_SYMBOL = { D: '↓', U: '↑', X: '✕' };
 
-const LOOKAHEAD = 0.12; // s of sounds handed to the audio clock ahead of time
+// s of sounds handed to the audio clock ahead of time, at least: enough to ride over a stalled
+// frame (the hand model's first runs, a hiccup). A chord change or a stop still reaches strokes
+// handed out but not sounding yet (GuitarAudio.rechord / silence), so this costs no delay.
+const LOOKAHEAD = 0.3;
+const MAX_LOOKAHEAD = 0.5; // s, at most: a slow phone's frames can be this far apart
 const START_LEAD = 0.03; // the first stroke after the starting swing
+const LATE = 0.01; // s: a stroke this late or later is left out, it would break the beat
 const ASSIST_RESET = 2.0; // s without a swing and «С помощью» starts the bar again
 
 export class RhythmEngine {
   constructor() {
     this.mode = 'easy';
     this.bpm = 90;
-    this.pattern = PATTERNS[1];
+    this._pattern = PATTERNS[1];
     this.metronome = false;
     this.playing = false;
-    this.startTime = 0;
-    this.nextSlot = 0; // absolute slot index not yet handed out (easy)
+    // «Авто» keeps its own grid: the next slot to hand out and when it is due. The time moves on
+    // a slot at a time, so changing the tempo while playing changes the next gap, nothing else.
+    this.nextSlot = 0;
+    this.nextTime = 0;
+    this.lastUpdate = null;
+    this.skipped = 0; // slots left out because they were already late (tests, diagnostics)
     this.assistIndex = 0;
     this.assistLast = -Infinity;
     this.lastRejection = null;
+  }
+
+  get pattern() {
+    return this._pattern;
+  }
+
+  /** A new pattern starts from its own first stroke on the next slot, not somewhere in its bar. */
+  set pattern(p) {
+    if (!p || p === this._pattern) return;
+    this._pattern = p;
+    this.nextSlot = 0;
+    this.assistIndex = 0;
   }
 
   get slotSeconds() {
@@ -60,8 +81,9 @@ export class RhythmEngine {
 
   start(now) {
     this.playing = true;
-    this.startTime = now + START_LEAD;
     this.nextSlot = 0;
+    this.nextTime = now + START_LEAD;
+    this.lastUpdate = null;
   }
 
   stop() {
@@ -96,28 +118,92 @@ export class RhythmEngine {
     return this.assistIndex % this.pattern.hits.length;
   }
 
-  /** Easy: sounds due within the lookahead window. */
+  /**
+   * Easy: hands out the sounds due before the next call could. Called once a frame, and a frame
+   * can be slow (the camera's hand tracking runs in it), so how far ahead it looks follows how far
+   * apart the calls are. A slot that has gone by anyway is left out, never played late: a late
+   * stroke is what makes a beat limp.
+   */
   update(now, out) {
-    if (!this.playing) return;
-    const slot = this.slotSeconds;
+    const gap = this.lastUpdate === null ? 0 : now - this.lastUpdate;
+    this.lastUpdate = now;
+    if (!this.playing || this.mode !== 'easy') return;
+    const lookahead = Math.max(LOOKAHEAD, Math.min(MAX_LOOKAHEAD, 1.5 * gap));
     const len = this.pattern.length;
-    while (this.startTime + this.nextSlot * slot < now + LOOKAHEAD) {
-      const t = this.startTime + this.nextSlot * slot;
+    if (this.nextSlot === 0 && this.nextTime < now) {
+      // The starting swing's own frame was slow: start the bar now rather than lose its first
+      // stroke (a hair ahead, so the audio clock can still place it exactly).
+      this.nextTime = now + 0.01;
+    }
+    while (this.nextTime < now + lookahead) {
+      const t = this.nextTime;
       const inBar = this.nextSlot % len;
-      if (t >= now - 0.05) {
+      if (t >= now - LATE) {
         const hit = this.pattern.hits.find((h) => h.slot === inBar);
         if (hit) out.push({ time: Math.max(t, now), kind: hit.kind, strength: hit.strength });
         if (this.metronome && inBar % 2 === 0) out.push({ time: Math.max(t, now), click: true, accent: inBar === 0 });
+      } else if (this.pattern.hits.some((h) => h.slot === inBar)) {
+        this.skipped++;
       }
       this.nextSlot++;
+      this.nextTime += this.slotSeconds;
+    }
+  }
+
+  /**
+   * Takes back the slots handed out ahead of `now` (their sounds must be cancelled too), so a new
+   * pattern or tempo starts on the very next slot instead of after the look-ahead.
+   */
+  rewind(now) {
+    if (!this.playing) return;
+    while (this.nextSlot > 0 && this.nextTime - this.slotSeconds > now + 0.01) {
+      this.nextTime -= this.slotSeconds;
+      this.nextSlot--;
     }
   }
 
   /** Where the music is now: slot in the pattern and phase 0..1 inside it, or null. */
   position(now) {
     if (this.mode !== 'easy' || !this.playing) return null;
-    const s = (now - this.startTime) / this.slotSeconds;
+    const s = this.nextSlot - (this.nextTime - now) / this.slotSeconds;
     if (s < 0) return null;
-    return { slot: Math.floor(s) % this.pattern.length, phase: s - Math.floor(s) };
+    const len = this.pattern.length;
+    return { slot: ((Math.floor(s) % len) + len) % len, phase: s - Math.floor(s) };
+  }
+}
+
+/**
+ * Keeps a played swing's sound a steady time after the swing itself. A strike is only known a
+ * frame or two after the fingertip passed the strings, and that wait changes from swing to swing
+ * (the swing's speed, where the camera frames fell, a slow frame): sounding each strike the moment
+ * it's known turns an even strum uneven. Instead each sound is held back to the same delay after
+ * its swing: the longest of the recent waits (most of them, a rare very late one is let through
+ * late rather than delaying everything), never more than `max`.
+ */
+export class SteadyDelay {
+  constructor(max = 0.1, keep = 12) {
+    this.max = max;
+    this.keep = keep;
+    this.waits = [];
+    this.delay = 0;
+  }
+
+  /** swingTime = when the finger passed the strings, now = when that was known (same clock, s).
+   *  Returns how long to wait from now before the sound. */
+  hold(swingTime, now) {
+    const wait = Math.max(0, now - swingTime);
+    if (wait < 0.5) {
+      this.waits.push(wait);
+      if (this.waits.length > this.keep) this.waits.shift();
+      const sorted = [...this.waits].sort((a, b) => a - b);
+      // The second longest of the last dozen: one stray late frame doesn't set the delay.
+      this.delay = Math.min(this.max, sorted[Math.max(0, sorted.length - 2)]);
+    }
+    return Math.max(0, swingTime + this.delay - now);
+  }
+
+  reset() {
+    this.waits.length = 0;
+    this.delay = 0;
   }
 }

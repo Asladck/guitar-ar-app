@@ -11,7 +11,8 @@
     "preview": "vite preview --host --port 4173",
     "shots": "node scripts/screenshots.mjs",
     "test": "node scripts/smoke-test.mjs",
-    "test:hands": "node scripts/hand-test.mjs"
+    "test:hands": "node scripts/hand-test.mjs",
+    "test:rhythm": "node scripts/rhythm-test.mjs"
   },
   "dependencies": {
     "@mediapipe/tasks-vision": "^1.5.0",

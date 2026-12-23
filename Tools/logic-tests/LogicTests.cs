@@ -40,6 +40,7 @@ static class LogicTests
             Test("Assisted: в своём темпе, удар звучит сразу", AssistedOwnPace),
             Test("Assisted: звучат только удары рисунка", AssistedFollowsPattern),
             Test("Free: удар сразу", FreePlaysNow),
+            Test("Ровная задержка: удары, найденные с разным опозданием, звучат ровно", SteadyDelayEvensOut),
             Test("Паттерны: поп = ↓ _ ↓ ↑ _ ↑ ↓ ↑, восьмёрка по видео", PopPatternData),
             Test("Жесты по углам суставов, в любом повороте руки", GesturesByAngles),
             Test("Аккорд переключается только после удержания 150 мс", GestureHold),
@@ -632,5 +633,38 @@ static class LogicTests
         var strikes = Run(x => center + (x < 1 ? Swing(x, 0.5, 0.25, a, true) : Swing(x, 1.3, 0.25, a, false)), 2.2, 30, 0.006f, s);
         Check(strikes.Count == 2, "с калибровкой: ударов " + strikes.Count);
         Check(Run(x => center + 0.1f, 5, 30, 0.006f, s).Count == 0, "с калибровкой: стоящая рука молчит");
+    }
+
+    static void SteadyDelayEvensOut()
+    {
+        var steady = new GuitarSteadyDelay();
+        var rng = new Random(3);
+        double slot = 60.0 / 90 / 2, worst = 0, worstRaw = 0, prev = double.NaN, prevRaw = double.NaN;
+        for (int i = 0; i < 40; i++)
+        {
+            double swing = i * slot;
+            double waited = 0.017 + 0.05 * rng.NextDouble();  // 1-2 frames at 30 fps, and where they fell
+            double raw = swing + waited;
+            double sound = raw + steady.Hold(waited);
+            if (i >= 12)
+            {
+                worst = Math.Max(worst, Math.Abs(sound - prev - slot));
+                worstRaw = Math.Max(worstRaw, Math.Abs(raw - prevRaw - slot));
+            }
+            prev = sound;
+            prevRaw = raw;
+        }
+        Console.WriteLine($"      ровная задержка {steady.Delay * 1000:0} мс; разброс интервалов {worstRaw * 1000:0} мс → {worst * 1000:0} мс");
+        Check(worst < 0.012, $"интервалы гуляют на {worst * 1000:0} мс");
+        Check(steady.Delay <= 0.067 + 1e-9, "задержка не больше самых долгих ожиданий");
+
+        // A stray very late strike doesn't drag the delay up, and nothing waits more than Max.
+        steady.Hold(0.3);
+        Check(steady.Delay < 0.07, $"одна поздняя не тянет задержку: {steady.Delay * 1000:0} мс");
+        var slow = new GuitarSteadyDelay();
+        for (int i = 0; i < 12; i++)
+            slow.Hold(0.25);
+        Check(slow.Delay <= slow.Max + 1e-9, "не больше Max");
+        Check(slow.Hold(0.4) == 0, "опоздавший сверх задержки звучит сразу");
     }
 }
