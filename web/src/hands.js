@@ -75,29 +75,33 @@ export class GestureHold {
 }
 
 /**
- * A strike is the strumming hand's index fingertip crossing the strings, in guitar metres: from
- * above the low E (+v) to below the high e (−v) is down, the other way up. The swing must start
- * outside the string band (`margin` either side of the strings' middle) and move fast enough; it
- * counts the moment the fingertip passes the middle, as a real string would sound, not once it is
- * out on the far side a frame or two later. After a strike the next one waits until the finger
- * has been outside the band again, so stopping on the strings and pulling back plays nothing.
+ * A strike is the strumming hand's index fingertip crossing the strings' middle, in guitar
+ * metres: from the low E side (+v) to the high e side (−v) is down, the other way up. A swing
+ * starts where the finger turns round (it has come back `turnBack` from its furthest point), so a
+ * short upstroke that only brushes the thin strings and turns round before passing the low E
+ * still counts, and so does the downstroke after it. The swing must start at least `reach` from
+ * the middle (out by the outer strings), pass the middle fast enough, and gives one strike.
  */
 export class StrikeDetector {
   constructor() {
-    this.margin = 0.035; // m either side of the strings' middle
+    this.reach = 0.015; // m from the strings' middle where a swing must start (the outer strings are at ±0.021)
+    this.turnBack = 0.01; // m back from the furthest point: the finger has turned round
     this.uMin = -0.5;
     this.uMax = 0.08;
     this.minSpeed = 0.35; // m/s across the strings
     this.maxGap = 0.2; // s without the hand that a swing survives
-    this.side = 0; // +1 above, -1 below: where the swing started; 0 = not ready
     this.prev = null;
     this.lastStrike = -Infinity;
     this.trail = [];
+    this.reset();
   }
 
   reset() {
-    this.side = 0;
     this.prev = null;
+    this.dir = 0; // the swing under way: -1 going down (towards −v), +1 going up, 0 not known yet
+    this.from = 0; // where it started (v)
+    this.far = 0; // the furthest the finger has got in that direction
+    this.struck = false; // this swing has played
   }
 
   /**
@@ -120,30 +124,48 @@ export class StrikeDetector {
     const prev = this.prev;
     this.prev = { ...p, t };
     if (p.u < this.uMin || p.u > this.uMax) {
-      this.side = 0;
+      this.reset();
       return null;
     }
+    if (!prev) {
+      this.far = this.from = p.v;
+      return null;
+    }
+    // Follow the movement: a turn round starts a new swing from the furthest point.
+    if (this.dir === 0) {
+      if (Math.abs(p.v - this.from) >= this.turnBack) this.newSwing(p.v > this.from ? 1 : -1, this.from);
+      else if (Math.abs(p.v) > Math.abs(this.from)) this.far = this.from = p.v;
+    } else if ((p.v - this.far) * this.dir > 0) {
+      this.far = p.v;
+    } else if ((this.far - p.v) * this.dir >= this.turnBack) {
+      this.newSwing(-this.dir, this.far);
+    }
+
     let result = null;
-    const passed = this.side !== 0 && prev && (this.side > 0 ? p.v <= 0 : p.v >= 0);
-    if (passed && t - this.lastStrike > 0.07) {
+    const crossed = this.dir !== 0 && !this.struck && Math.sign(this.from) === -this.dir &&
+      (this.dir < 0 ? prev.v > 0 && p.v <= 0 : prev.v < 0 && p.v >= 0);
+    if (crossed && Math.abs(this.from) >= this.reach && t - this.lastStrike > 0.07) {
       const dt = Math.max(1e-3, t - prev.t);
       const speed = Math.abs(p.v - prev.v) / dt;
       if (speed >= this.minSpeed) {
-        // Where between the two frames it was on the middle (the frame before was still on the
-        // starting side, or the hand was lost for a moment and comes back past it).
         const f = prev.v === p.v ? 1 : Math.max(0, Math.min(1, prev.v / (prev.v - p.v)));
         result = {
-          direction: this.side > 0 ? 'D' : 'U',
+          direction: this.dir < 0 ? 'D' : 'U',
           strength: Math.max(0.35, Math.min(1, speed / 2.5)),
           u: p.u,
           time: prev.t + f * (t - prev.t),
         };
         this.lastStrike = t;
       }
-      this.side = 0;
+      this.struck = true;
     }
-    if (p.v > this.margin) this.side = 1;
-    else if (p.v < -this.margin) this.side = -1;
     return result;
+  }
+
+  newSwing(dir, from) {
+    this.dir = dir;
+    this.from = from;
+    this.far = from;
+    this.struck = false;
   }
 }

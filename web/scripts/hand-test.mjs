@@ -27,6 +27,7 @@ const cases = [
   { name: 'короткие взмахи', ...base, amp: 45 },
   { name: 'медленные взмахи', ...base, rate: 1 },
   { name: 'широкие взмахи', ...base, amp: 220 },
+  { name: 'короткий верх: вверх только до толстой струны', ...base, top: 0.12 },
   { name: 'рука далеко (мелкая)', ...base, hand: 110 },
   { name: 'тёмная комната (выдержка 1/30)', ...base, shutter: 1 / 30 },
   { name: 'палец неподвижно на струнах', ...base, still: true },
@@ -77,7 +78,8 @@ async function run(list) {
       const s = k.hand / 230;
       const at = (t) => {
         const phase = Math.PI * k.rate * t;
-        const px = k.shake ? k.shake * Math.sin(2 * Math.PI * 5 * t) : k.still || k.along ? 0 : k.amp * Math.cos(phase);
+        let px = k.shake ? k.shake * Math.sin(2 * Math.PI * 5 * t) : k.still || k.along ? 0 : k.amp * Math.cos(phase);
+        if (k.top && px > 0) px *= k.top; // a short stroke: up only to the low E, down from there
         const c = api.toScreen(k.along ? -0.2 + 0.1 * Math.cos(phase) : -0.17, 0);
         const n = api.toScreen(k.along ? -0.2 + 0.1 * Math.cos(phase) : -0.17, 0.1);
         const l = Math.hypot(n.x - c.x, n.y - c.y);

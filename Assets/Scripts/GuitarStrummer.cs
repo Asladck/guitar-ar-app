@@ -37,7 +37,7 @@ namespace GuitarAR
             new Chord("Am", -1, 0, 2, 2, 1, 0),   // x02210
             new Chord("C", -1, 3, 2, 0, 1, 0),    // x32010
             new Chord("G", 3, 2, 0, 0, 0, 3),     // 320003
-            new Chord("F", -1, -1, 3, 2, 1, 1),   // xx3211
+            new Chord("F", 1, 3, 3, 2, 1, 1),     // 133211, full barre (no easy shapes)
             new Chord("Em", 0, 2, 2, 0, 0, 0),
             new Chord("D", -1, -1, 0, 2, 3, 2),
             new Chord("E", 0, 2, 2, 1, 0, 0),
