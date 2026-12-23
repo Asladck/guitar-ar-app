@@ -41,7 +41,7 @@ static class LogicTests
             Test("Assisted: звучат только удары рисунка", AssistedFollowsPattern),
             Test("Free: удар сразу", FreePlaysNow),
             Test("Ровная задержка: удары, найденные с разным опозданием, звучат ровно", SteadyDelayEvensOut),
-            Test("Паттерны: поп = ↓ _ ↓ ↑ _ ↑ ↓ ↑, восьмёрка по видео", PopPatternData),
+            Test("Паттерны: поп = ↓ _ ↓ ↑ _ ↑ ↓ ↑, восьмёрка по схеме", PopPatternData),
             Test("Жесты по углам суставов, в любом повороте руки", GesturesByAngles),
             Test("Аккорд переключается только после удержания 150 мс", GestureHold),
             Test("Роли рук: зеркало, левша, ручная смена", HandRoles),
@@ -305,7 +305,7 @@ static class LogicTests
 
     static void EasyPatternSwitch()
     {
-        // Поп playing; switched to Восьмёрка (eighths over two bars, 16 slots) in the middle of a bar.
+        // Поп playing; switched to Восьмёрка (12 eighths) in the middle of a bar.
         var engine = new GuitarRhythmEngine { Mode = PlayMode.Easy, Bpm = 90, Pattern = StrumPattern.All[1] };
         engine.Start(0);
         var sounds = RunEngine(engine, 0, 2.3, () => 1 / 60.0);
@@ -385,7 +385,7 @@ static class LogicTests
                 var dir = k % 2 == 0 ? StrikeDirection.Down : StrikeDirection.Up;
                 uneven.Append(u.OnStrike(dir, 1, now, out var s) ? (s.Kind == StrumKind.Up ? "U" : "D") : "_");
             }
-            string want = p == 1 ? "D_DU_UDUD_DU_UDUD_DU_UDUD_DU_UDU" : "D___D__U_UD_D_DUD___D__U_UD_D_DU";
+            string want = p == 1 ? "D_DU_UDUD_DU_UDUD_DU_UDUD_DU_UDU" : "D_DU_U_UD_DUD_DU_U_UD_DUD_DU_U_U";
             Check(uneven.ToString() == want, $"{StrumPattern.All[p].Name}, неровно: {uneven}");
         }
     }
@@ -403,8 +403,10 @@ static class LogicTests
         Check(e.OnStrike(StrikeDirection.Up, 1, 1.75, out var s3) && s3.Kind == StrumKind.Up, "и ↑ звучит");
         // Down-up all the time over Восьмёрка: only its strokes sound, the swings over rests don't.
         var v = new GuitarRhythmEngine { Mode = PlayMode.Assisted, Bpm = 90, Pattern = StrumPattern.All[3] };
-        string eight = AssistedSwings(v, 1.0, 60.0 / 90 / 2, 32);
-        Check(eight == "D___D__U_UD_D_DUD___D__U_UD_D_DU", "восьмёрка: " + eight);
+        // Its ↑↑ (slots 4, 5) can't both come on a hand that keeps swinging down-up: the first ↑
+        // is played by the up-swing just before (slot 3), the player's own pace.
+        string eight = AssistedSwings(v, 1.0, 60.0 / 90 / 2, 24);
+        Check(eight == "D_DU_U_UD_DUD_DU_U_UD_DU", "восьмёрка: " + eight);
         // A stroke left out: the swing the way of the one after it, when it's due, plays that.
         var l = new GuitarRhythmEngine { Mode = PlayMode.Assisted, Bpm = 120, Pattern = StrumPattern.All[1] };
         l.OnStrike(StrikeDirection.Down, 1, 1.0, out _);
@@ -446,16 +448,15 @@ static class LogicTests
         Check(new string(grid) == "D_DU_UDU", "поп: " + new string(grid));
         var simple = StrumPattern.All[0];
         Check(simple.Hits.Length == 4 && Array.TrueForAll(simple.Hits, h => h.Kind == StrumKind.Down && h.Position % 2 == 0), "простой: вниз на каждую четверть");
-        // Восьмёрка, from the lesson video: 1 и 2 и 3 и 4 и | 5 и 6 и 7 и 8 и.
+        // Восьмёрка, from Aibar's scheme: вниз-пауза-вниз-пауза-вверх-вверх-пауза-вверх-вниз-пауза-вниз-вверх.
         var eight = StrumPattern.All[3];
         var row = new char[eight.Length];
         for (int i = 0; i < row.Length; i++)
             row[i] = '_';
         foreach (var hit in eight.Hits)
             row[hit.Position] = hit.Kind == StrumKind.Down ? 'D' : hit.Kind == StrumKind.Up ? 'U' : 'X';
-        Check(eight.SlotsPerBeat == 2 && new string(row) == "D___D__U_UD_D_DU", "восьмёрка: " + new string(row));
-        // Down only on a count, up only on an и: the hand keeps swinging down-up.
-        Check(Array.TrueForAll(eight.Hits, h => (h.Kind == StrumKind.Down) == (h.Position % 2 == 0)), "восьмёрка: вниз на счёт, вверх на «и»");
+        Check(eight.SlotsPerBeat == 2 && new string(row) == "D_D_UU_UD_DU", "восьмёрка: " + new string(row));
+        Check(eight.Hits.Length == 8, "восьмёрка: восемь ударов");
     }
 
     // ---- Gestures ----
