@@ -30,7 +30,7 @@ namespace GuitarAR
             new[] { new Vector2Int(2, 2), new Vector2Int(3, 2), new Vector2Int(4, 1) },     // Am
             new[] { new Vector2Int(1, 3), new Vector2Int(2, 2), new Vector2Int(4, 1) },     // C
             new[] { new Vector2Int(0, 3), new Vector2Int(1, 2), new Vector2Int(5, 3) },     // G
-            new[] { new Vector2Int(2, 3), new Vector2Int(3, 2), new Vector2Int(4, 1) },     // F (the index bars B and E)
+            new[] { new Vector2Int(0, 1), new Vector2Int(1, 3), new Vector2Int(2, 3), new Vector2Int(3, 2) }, // F barre: index tip at the low E, ring A, little D, middle G
             new[] { new Vector2Int(1, 2), new Vector2Int(2, 2) },                           // Em
             new[] { new Vector2Int(3, 2), new Vector2Int(4, 3), new Vector2Int(5, 2) },     // D
             new[] { new Vector2Int(1, 2), new Vector2Int(2, 2), new Vector2Int(3, 1) },     // E
